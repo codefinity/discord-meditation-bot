@@ -19,9 +19,11 @@ from tests.fakes import (
 LOCK = ChannelLock(previous=(ConnectPermission(EVERYONE_ID, TargetKind.EVERYONE, None),))
 
 
-def locked(bot, session_id: str) -> None:
-    """Make the session in progress, with its channel locked."""
-    asyncio.run(bot.repository.begin(session_id, LOCK))
+def locked(bot, session_id: str, *, begun: bool = True) -> None:
+    """Lock the channel of a session whose Start was pressed, and unless begun is False, make it in progress."""
+    asyncio.run(bot.repository.save_lock(session_id, LOCK))
+    if begun:
+        asyncio.run(bot.repository.begin(session_id))
     bot.platform.permissions[CHANNEL_ID][EVERYONE_ID] = ConnectPermission(
         EVERYONE_ID, TargetKind.EVERYONE, False
     )
@@ -74,6 +76,19 @@ def test_leaving_a_channel_without_a_meditation_does_nothing(bot):
 def test_meditations_left_open_are_interrupted_and_their_channels_unlocked(bot):
     session_id = asyncio.run(start(bot))
     locked(bot, session_id)
+
+    asyncio.run(bot.interrupt.execute())
+
+    session = bot.repository.sessions[session_id]
+    assert session.status is SessionStatus.INTERRUPTED
+    assert session.lock is None
+    assert bot.platform.connect(CHANNEL_ID)[EVERYONE_ID] is None
+
+
+def test_a_meditation_interrupted_during_the_preparation_has_its_channel_unlocked(bot):
+    # The channel is locked as soon as Start is pressed, 30 seconds before the meditation begins.
+    session_id = asyncio.run(start(bot))
+    locked(bot, session_id, begun=False)
 
     asyncio.run(bot.interrupt.execute())
 

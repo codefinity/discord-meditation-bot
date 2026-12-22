@@ -6,8 +6,8 @@ This Discord bot guides a breathing meditation in a voice channel. Anyone in a v
 
 1. A member joins a voice channel and types **/meditate**, choosing **20, 30, 45 or 60 minutes**. Anyone can start a meditation.
 2. The bot posts a timer in the voice channel's text chat and joins the channel. The timer asks everyone to **mute their microphone** and set their status to **Do Not Disturb**.
-3. When everyone is ready, the member who started it presses **Start** on the timer, and it counts down **30 seconds**. If nobody presses Start within 10 minutes, the meditation is cancelled.
-4. The meditation begins. The bot **locks the channel**: nobody new can join until the meditation ends. People already in the channel stay.
+3. When everyone is ready, the member who started it presses **Start** on the timer. The bot **locks the channel** at once: nobody new can join until the meditation ends. People already in the channel stay. The timer counts down **30 seconds**. If nobody presses Start within 10 minutes, the meditation is cancelled.
+4. The meditation begins.
 5. The guide's voice talks the group through the meditation, in three parts of equal length, each opening with a bell:
    - counting after each breath;
    - counting before each breath, then, half-way through the meditation, following the breath without counting;

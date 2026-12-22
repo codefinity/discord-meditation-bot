@@ -195,13 +195,18 @@ class FakeRepository(MeditationRepository):
         self.sessions[session_id] = replace(session, status=SessionStatus.PREPARING, starts_at=starts_at)
         return True
 
-    async def begin(self, session_id, lock: ChannelLock):
+    async def save_lock(self, session_id, lock: ChannelLock):
         session = self.sessions.get(session_id)
         if session is None or session.status is not SessionStatus.PREPARING:
             return False
-        self.sessions[session_id] = replace(
-            session, status=SessionStatus.IN_PROGRESS, lock=lock if lock.previous else None
-        )
+        self.sessions[session_id] = replace(session, lock=lock if lock.previous else None)
+        return True
+
+    async def begin(self, session_id):
+        session = self.sessions.get(session_id)
+        if session is None or session.status is not SessionStatus.PREPARING:
+            return False
+        self.sessions[session_id] = replace(session, status=SessionStatus.IN_PROGRESS)
         return True
 
     async def end(self, session_id, *, status, ended_at, ended_by=None, only_while=None):
@@ -308,5 +313,6 @@ async def begin_locked(bot: Bot, session_id: str) -> None:
     session = bot.repository.sessions[session_id]
     previous = await bot.platform.get_connect_permissions(session.channel_id)
     changes, lock = lock_channel(previous or (), allowed_member_ids={session.moderator_id, BOT_ID})
-    await bot.repository.begin(session_id, lock)
+    await bot.repository.save_lock(session_id, lock)
     await bot.platform.set_connect_permissions(session.channel_id, changes)
+    await bot.repository.begin(session_id)

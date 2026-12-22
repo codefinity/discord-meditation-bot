@@ -70,9 +70,10 @@ class RunMeditationUseCase(ABC):
 
         Joins the voice channel at once, then waits for the moderator to press
         Start, and ends the session as expired if they do not within
-        START_TIME_LIMIT. When the preparation is over, locks the channel so
-        nobody new can join, then speaks each section of the script at its
-        time, records the end and unlocks the channel. Returns early, without
+        START_TIME_LIMIT. As soon as Start is pressed, locks the channel so
+        nobody new can join. When the preparation is over, speaks each
+        section of the script at its time, records the end and unlocks the
+        channel. Returns early, without
         doing more, once the session has ended some other way (stopped, or
         everyone left). If something unexpected fails, the session ends as
         interrupted and the channel is unlocked before the error is raised. A

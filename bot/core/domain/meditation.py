@@ -23,7 +23,7 @@ START_TIME_LIMIT = timedelta(minutes=10)
 
 class SessionStatus(StrEnum):
     WAITING = "waiting"  # /meditate was used, and the moderator has not pressed Start yet
-    PREPARING = "preparing"  # Start was pressed, and members are getting ready
+    PREPARING = "preparing"  # Start was pressed, members are getting ready, and the channel is locked
     IN_PROGRESS = "in_progress"  # the meditation is running, and the channel is locked
     COMPLETED = "completed"  # it ran to the end
     STOPPED = "stopped"  # its moderator ended it early

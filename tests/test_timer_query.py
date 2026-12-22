@@ -3,7 +3,6 @@
 import asyncio
 from datetime import timedelta
 
-from bot.core.domain.channel_lock import ChannelLock
 from bot.core.domain.meditation import SessionStatus
 from bot.core.ports.driving.queries.meditation import GetMeditationTimerRequest
 from tests.fakes import CHANNEL_ID, MODERATOR_ID, NOW, start
@@ -35,7 +34,7 @@ def test_a_preparing_meditation_shows_when_it_begins_and_ends(bot):
 
 def test_a_running_meditation_shows_the_section_under_way(bot):
     session_id = asyncio.run(start(bot, 30))
-    asyncio.run(bot.repository.begin(session_id, ChannelLock(previous=())))
+    asyncio.run(bot.repository.begin(session_id))
 
     def section_after(minutes: float) -> str | None:
         bot.clock.current = STARTS_AT + timedelta(minutes=minutes)

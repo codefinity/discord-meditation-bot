@@ -46,11 +46,19 @@ class MeditationRepository(ABC):
         """
 
     @abstractmethod
-    async def begin(self, session_id: str, lock: ChannelLock) -> bool:
-        """Record that the meditation began, and what the bot changes to lock its channel.
+    async def save_lock(self, session_id: str, lock: ChannelLock) -> bool:
+        """Record what the bot is about to change to lock the session's channel, once Start was pressed.
+
+        Only a session that is still preparing can be locked. Return False,
+        and save nothing, if it is not (for example, a moderator stopped it).
+        """
+
+    @abstractmethod
+    async def begin(self, session_id: str) -> bool:
+        """Record that the meditation began, at the end of the preparation.
 
         Only a session that is still preparing can begin. Return False, and
-        save nothing, if it is not (for example, a moderator stopped it).
+        change nothing, if it is not (for example, a moderator stopped it).
         """
 
     @abstractmethod

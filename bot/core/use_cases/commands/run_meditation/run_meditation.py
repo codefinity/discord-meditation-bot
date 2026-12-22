@@ -1,4 +1,4 @@
-"""Guide a meditation: wait for Start, lock the channel, speak the script at its times, and end it."""
+"""Guide a meditation: wait for Start, lock the channel at once, speak the script at its times, and end it."""
 
 import asyncio
 import logging
@@ -17,8 +17,9 @@ from bot.core.use_cases.ending import end_session, unlock_channel
 
 log = logging.getLogger(__name__)
 
-# How often the guide checks whether the moderator has pressed Start. Pressing
-# it sets when the meditation begins, so checking less often delays nothing.
+# How often the guide checks whether the moderator has pressed Start. The
+# channel is locked within this long of the press. (Pressing Start sets when
+# the meditation begins, so checking less often would not delay that.)
 START_CHECK_INTERVAL = timedelta(seconds=1)
 
 
@@ -58,9 +59,13 @@ class RunMeditation(RunMeditationUseCase):
         session = await self._wait_for_start(session)
         if session is None or session.starts_at is None:
             return
-        await self._clock.sleep_until(session.starts_at)
-        if not await self._begin(session):
+        # Locked as soon as Start is pressed (the user's choice), so that nobody
+        # joins during the preparation either.
+        if not await self._lock_channel(session):
             return
+        await self._clock.sleep_until(session.starts_at)
+        if not await self._repository.begin(session_id):
+            return  # Stopped, or everyone left, during the preparation.
 
         for section in SECTIONS:
             await self._clock.sleep_until(session.starts_at + section.starts_after(session.duration))
@@ -93,8 +98,8 @@ class RunMeditation(RunMeditationUseCase):
             session = found
         return session if session.status is SessionStatus.PREPARING else None
 
-    async def _begin(self, session: MeditationSession) -> bool:
-        """Lock the channel and record that the meditation began. Return False if it ended meanwhile."""
+    async def _lock_channel(self, session: MeditationSession) -> bool:
+        """Lock the channel of a session whose Start was pressed. Return False if it ended meanwhile."""
         current = await self._platform.get_connect_permissions(session.channel_id)
         if current is None:
             await self._end(session.session_id, SessionStatus.ABANDONED)  # The channel was deleted.
@@ -109,8 +114,8 @@ class RunMeditation(RunMeditationUseCase):
         )
         # The lock is saved before it is applied, so that if the bot stops in
         # between, InterruptMeditations still puts the channel back.
-        if not await self._repository.begin(session.session_id, lock):
-            return False  # Stopped, or everyone left, during the preparation.
+        if not await self._repository.save_lock(session.session_id, lock):
+            return False  # Stopped, or everyone left, since Start was pressed.
 
         # Shielded: when a moderator stops the meditation or everyone leaves,
         # the client cancels this run, and cutting the locking short could
@@ -129,7 +134,7 @@ class RunMeditation(RunMeditationUseCase):
             log.exception("Could not lock channel %s; the meditation goes on", session.channel_id)
             await self._attempt("undo part of a lock", self._undo_lock(session.session_id))
 
-        if not await self._in_progress(session.session_id):
+        if not await self._is_open(session.session_id):
             # It ended while the channel was being locked, and whoever ended it
             # may have unlocked the channel before it was locked. Unlock it again.
             await self._attempt(
@@ -155,6 +160,10 @@ class RunMeditation(RunMeditationUseCase):
     async def _in_progress(self, session_id: str) -> bool:
         session = await self._repository.get(session_id)
         return session is not None and session.status is SessionStatus.IN_PROGRESS
+
+    async def _is_open(self, session_id: str) -> bool:
+        session = await self._repository.get(session_id)
+        return session is not None and session.status.is_open
 
     async def _end(self, session_id: str, status: SessionStatus, *, only_while: SessionStatus | None = None) -> None:
         await end_session(

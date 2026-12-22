@@ -119,13 +119,42 @@ def test_start_countdown_does_nothing_once_the_session_has_ended(tmp_path):
     assert (session.status, session.starts_at) == (SessionStatus.EXPIRED, None)
 
 
-def test_begin_saves_the_lock_and_works_only_while_preparing(tmp_path):
+def test_the_lock_is_saved_only_while_preparing(tmp_path):
     async def work(repository):
         await repository.add(SESSION)
-        waiting = await repository.begin(SESSION.session_id, LOCK)  # Start not pressed yet
+        waiting = await repository.save_lock(SESSION.session_id, LOCK)  # Start not pressed yet
         await repository.start_countdown(SESSION.session_id, STARTS_AT)
-        first = await repository.begin(SESSION.session_id, LOCK)
-        second = await repository.begin(SESSION.session_id, ChannelLock(previous=()))
+        preparing = await repository.save_lock(SESSION.session_id, LOCK)
+        return waiting, preparing, await repository.get(SESSION.session_id)
+
+    waiting, preparing, session = with_repository(tmp_path / "bot.db", work)
+
+    assert (waiting, preparing) == (False, True)
+    assert session.status is SessionStatus.PREPARING  # The meditation has not begun yet.
+    assert set(session.lock.previous) == set(LOCK.previous)
+
+
+def test_a_session_that_ended_during_the_preparation_saves_no_lock(tmp_path):
+    async def work(repository):
+        await repository.add(SESSION)
+        await repository.start_countdown(SESSION.session_id, STARTS_AT)
+        await repository.end(SESSION.session_id, status=SessionStatus.STOPPED, ended_at=NOW, ended_by=7)
+        return await repository.save_lock(SESSION.session_id, LOCK), await repository.get(SESSION.session_id)
+
+    saved, session = with_repository(tmp_path / "bot.db", work)
+
+    assert saved is False
+    assert session.lock is None
+
+
+def test_begin_works_only_while_preparing_and_keeps_the_lock(tmp_path):
+    async def work(repository):
+        await repository.add(SESSION)
+        waiting = await repository.begin(SESSION.session_id)  # Start not pressed yet
+        await repository.start_countdown(SESSION.session_id, STARTS_AT)
+        await repository.save_lock(SESSION.session_id, LOCK)
+        first = await repository.begin(SESSION.session_id)
+        second = await repository.begin(SESSION.session_id)
         return waiting, first, second, await repository.get(SESSION.session_id)
 
     waiting, first, second, session = with_repository(tmp_path / "bot.db", work)
@@ -141,7 +170,8 @@ def test_end_works_once_and_keeps_the_lock_until_it_is_released(tmp_path):
     async def work(repository):
         await repository.add(SESSION)
         await repository.start_countdown(SESSION.session_id, STARTS_AT)
-        await repository.begin(SESSION.session_id, LOCK)
+        await repository.save_lock(SESSION.session_id, LOCK)
+        await repository.begin(SESSION.session_id)
         first = await repository.end(
             SESSION.session_id, status=SessionStatus.STOPPED, ended_at=ended_at, ended_by=7
         )
@@ -250,7 +280,8 @@ def test_lock_rows_go_with_their_session(tmp_path):
     async def work(repository):
         await repository.add(SESSION)
         await repository.start_countdown(SESSION.session_id, STARTS_AT)
-        await repository.begin(SESSION.session_id, LOCK)
+        await repository.save_lock(SESSION.session_id, LOCK)
+        await repository.begin(SESSION.session_id)
 
     with_repository(path, work)
 

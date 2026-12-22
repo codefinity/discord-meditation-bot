@@ -1,7 +1,7 @@
 """Stores meditation sessions with SQLAlchemy (driven adapter for the MeditationRepository port).
 
 This is the write side. The read side (adapters/driven/sqlite) reads the same
-tables with plain SQL. Changes of state (start_countdown, begin, end) are single conditional
+tables with plain SQL. Changes of state (start_countdown, save_lock, begin, end) are conditional
 UPDATE statements, so two callers racing to end a session cannot both
 succeed, and only one of them goes on to unlock its channel.
 """
@@ -90,15 +90,18 @@ class SqlAlchemyMeditationRepository(MeditationRepository):
             )
         return _rowcount(result) == 1
 
-    async def begin(self, session_id: str, lock: ChannelLock) -> bool:
+    async def save_lock(self, session_id: str, lock: ChannelLock) -> bool:
         async with self._sessions.begin() as db:
+            # An UPDATE that changes nothing: it finds whether the session is
+            # still preparing, and takes SQLite's write lock until the rows are
+            # added, so the session cannot end in between.
             result = await db.execute(
                 update(SessionRow)
                 .where(
                     SessionRow.session_id == session_id,
                     SessionRow.status == SessionStatus.PREPARING,
                 )
-                .values(status=SessionStatus.IN_PROGRESS)
+                .values(status=SessionStatus.PREPARING)
                 .execution_options(synchronize_session=False)
             )
             if _rowcount(result) != 1:
@@ -113,6 +116,19 @@ class SqlAlchemyMeditationRepository(MeditationRepository):
                 for permission in lock.previous
             )
         return True
+
+    async def begin(self, session_id: str) -> bool:
+        async with self._sessions.begin() as db:
+            result = await db.execute(
+                update(SessionRow)
+                .where(
+                    SessionRow.session_id == session_id,
+                    SessionRow.status == SessionStatus.PREPARING,
+                )
+                .values(status=SessionStatus.IN_PROGRESS)
+                .execution_options(synchronize_session=False)
+            )
+        return _rowcount(result) == 1
 
     async def end(
         self,

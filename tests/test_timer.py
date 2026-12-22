@@ -60,12 +60,18 @@ def test_the_preparation_counts_down_30_seconds(before_start, bar, clock):
     assert embed.colour == discord.Colour.gold()
 
 
-@pytest.mark.parametrize("status", [SessionStatus.WAITING, SessionStatus.PREPARING])
-def test_before_it_begins_it_asks_members_to_mute_and_set_do_not_disturb(status):
+@pytest.mark.parametrize(
+    ("status", "lock"),
+    [
+        (SessionStatus.WAITING, "Once Start is pressed, nobody else can join this channel."),
+        (SessionStatus.PREPARING, "Nobody else can join this channel until it ends."),
+    ],
+)
+def test_before_it_begins_it_asks_members_to_mute_and_says_when_the_channel_is_locked(status, lock):
     description = timer_embed(timer(status, at=-30, started=status is not SessionStatus.WAITING)).description
     assert "Mute your microphone" in description
     assert "Do Not Disturb" in description
-    assert "nobody else can join" in description
+    assert description.endswith(lock)
 
 
 def test_while_it_waits_it_says_who_presses_start_and_until_when():
@@ -148,6 +154,13 @@ def test_a_meditation_nobody_started_says_it_was_cancelled():
 def test_a_meditation_stopped_before_start_says_it_was_cancelled():
     embed = timer_embed(timer(SessionStatus.STOPPED, at=0, ended_after=0, started=False))
     assert embed.description == "<@100> cancelled the meditation before it began."
+
+
+def test_a_meditation_stopped_during_the_preparation_says_the_channel_is_open_again():
+    # Start was pressed, so the channel was locked, but the meditation had not begun.
+    embed = timer_embed(timer(SessionStatus.STOPPED, at=-10, ended_after=-10))
+    assert embed.title == "Meditation cancelled"
+    assert embed.description == "<@100> cancelled the meditation before it began. The channel is open again."
 
 
 def test_an_early_stop_says_who_stopped_it_and_when():

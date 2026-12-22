@@ -23,6 +23,7 @@ from bot.core.domain.script import (
     SECTIONS,
     Say,
 )
+from bot.core.use_cases.commands.run_meditation.run_meditation import START_CHECK_INTERVAL
 from tests.fakes import (
     BOT_ID,
     CHANNEL_ID,
@@ -222,23 +223,81 @@ def test_nobody_new_can_join_while_it_runs_and_the_channel_is_put_back_after(bot
     assert bot.narrator.events[-1][1] == "leave"
 
 
-def test_the_channel_is_not_locked_during_the_preparation(bot):
-    async def scenario():
-        session_id = await start(bot)
-        bot.narrator.join = lambda channel_id: look()  # the first thing RunMeditation does
-        await bot.run.execute(session_id)
-
+def test_the_channel_stays_open_until_start_is_pressed_and_is_locked_at_once_then(bot):
     seen = {}
 
-    async def look():
-        seen.update(bot.platform.connect(CHANNEL_ID))
+    async def scenario():
+        session_id = await start(bot, then_press_start=False)
+        running = asyncio.create_task(bot.run.execute(session_id))
+        while bot.clock.now() < NOW + timedelta(minutes=3):  # everyone takes their time
+            await asyncio.sleep(0)
+        seen["while waiting"] = bot.platform.connect(CHANNEL_ID)
+        seen["pressed"] = bot.clock.now()
+
+        async def as_it_locks():
+            seen["locked"] = bot.clock.now()
+            seen["status"] = bot.repository.sessions[session_id].status
+
+        bot.platform.while_setting = as_it_locks
+        await press_start(bot, session_id)
+        await running
 
     asyncio.run(scenario())
 
-    assert seen == OPEN
+    assert seen["while waiting"] == OPEN
+    assert seen["pressed"] <= seen["locked"] <= seen["pressed"] + START_CHECK_INTERVAL
+    assert seen["status"] is SessionStatus.PREPARING  # 30 seconds before the meditation begins
 
 
-def test_a_meditation_stopped_during_the_preparation_never_begins(bot):
+def test_nobody_new_can_join_during_the_preparation(bot):
+    seen = {}
+
+    async def scenario():
+        session_id = await start(bot)
+        sleep_until = bot.clock.sleep_until
+
+        async def look_while_getting_ready(moment):
+            if moment == STARTS_AT and not seen:  # RunMeditation waits for the preparation to end
+                seen["status"] = bot.repository.sessions[session_id].status
+                seen.update(bot.platform.connect(CHANNEL_ID))
+            await sleep_until(moment)
+
+        bot.clock.sleep_until = look_while_getting_ready
+        await bot.run.execute(session_id)
+
+    asyncio.run(scenario())
+
+    assert seen.pop("status") is SessionStatus.PREPARING
+    assert seen == LOCKED
+
+
+def test_a_meditation_stopped_during_the_preparation_unlocks_the_channel_and_never_begins(bot):
+    seen = {}
+
+    async def scenario():
+        session_id = await start(bot)
+        sleep_until = bot.clock.sleep_until
+
+        async def stopped_while_getting_ready(moment):
+            if moment == STARTS_AT and not seen:
+                seen.update(bot.platform.connect(CHANNEL_ID))
+                await stop(bot, session_id)
+            await sleep_until(moment)
+
+        bot.clock.sleep_until = stopped_while_getting_ready
+        await bot.run.execute(session_id)
+        return session_id
+
+    session_id = asyncio.run(scenario())
+
+    assert seen == LOCKED
+    assert bot.repository.sessions[session_id].status is SessionStatus.STOPPED
+    assert bot.repository.sessions[session_id].lock is None
+    assert bot.narrator.lines == [] and bot.narrator.times_of("bell") == []
+    assert bot.platform.connect(CHANNEL_ID) == REOPENED
+
+
+def test_a_meditation_stopped_before_the_guide_sees_start_never_locks_the_channel(bot):
     async def scenario():
         session_id = await start(bot)
         await stop(bot, session_id)
@@ -364,7 +423,7 @@ def test_an_unexpected_failure_interrupts_the_meditation_and_unlocks_the_channel
     assert bot.platform.connect(CHANNEL_ID) == REOPENED
 
 
-def test_a_channel_deleted_before_the_meditation_begins_ends_it(bot):
+def test_a_channel_deleted_before_start_is_pressed_ends_the_meditation(bot):
     async def scenario():
         session_id = await start(bot)
         del bot.platform.permissions[CHANNEL_ID]

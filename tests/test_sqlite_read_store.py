@@ -9,7 +9,6 @@ import pytest
 from bot.adapters.driven.sqlalchemy.meditation_repository import SqlAlchemyMeditationRepository
 from bot.adapters.driven.sqlite.meditation_read_store import SqliteMeditationReadStore
 from bot.adapters.driven.sqlite.schema import create_schema
-from bot.core.domain.channel_lock import ChannelLock
 from bot.core.domain.meditation import SessionStatus, new_session
 from bot.core.ports.driven.meditation_read_store import MeditationRecord
 
@@ -38,7 +37,7 @@ def test_the_read_side_sees_each_change_the_write_side_makes(tmp_path):
             seen.append(await read_store.get(SESSION.session_id))
             await repository.start_countdown(SESSION.session_id, NOW + timedelta(minutes=2, seconds=30))  # pressed at 2:00
             seen.append(await read_store.get(SESSION.session_id))
-            await repository.begin(SESSION.session_id, ChannelLock(previous=()))
+            await repository.begin(SESSION.session_id)
             seen.append(await read_store.get(SESSION.session_id))
             await repository.end(
                 SESSION.session_id, status=SessionStatus.STOPPED, ended_at=ended_at, ended_by=7

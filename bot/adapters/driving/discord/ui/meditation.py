@@ -173,8 +173,8 @@ def timer_embed(timer: MeditationTimer) -> discord.Embed:
     return _ended_embed(timer)
 
 
-def _getting_ready(timer: MeditationTimer, *, then: str) -> discord.Embed:
-    """The timer before the meditation begins, with what happens next."""
+def _getting_ready(timer: MeditationTimer, *, then: str, lock: str) -> discord.Embed:
+    """The timer before the meditation begins, with what happens next, and when the channel is locked."""
     return discord.Embed(
         title="\N{PERSON IN LOTUS POSITION} Get ready to meditate",
         description=(
@@ -182,14 +182,14 @@ def _getting_ready(timer: MeditationTimer, *, then: str) -> discord.Embed:
             f"{then} in this channel.\n\n"
             "\N{SPEAKER WITH CANCELLATION STROKE} **Mute your microphone.**\n"
             "\N{NO ENTRY} **Set your status to Do Not Disturb.**\n\n"
-            "Once it begins, nobody else can join this channel."
+            f"{lock}"
         ),
         colour=discord.Colour.gold(),
     )
 
 
 def _waiting_embed(timer: MeditationTimer) -> discord.Embed:
-    embed = _getting_ready(timer, then="will begin")
+    embed = _getting_ready(timer, then="will begin", lock="Once Start is pressed, nobody else can join this channel.")
     embed.add_field(
         name="Waiting for Start",
         value=(
@@ -206,7 +206,7 @@ def _preparation_embed(timer: MeditationTimer, starts_at: datetime) -> discord.E
     left = max(starts_at - timer.as_of, timedelta(0))
     filled = min(math.ceil(left / PREPARATION_TIME * PREPARATION_SQUARES), PREPARATION_SQUARES)
     bar = PART_SQUARES[0] * filled + EMPTY_SQUARE * (PREPARATION_SQUARES - filled)
-    embed = _getting_ready(timer, then="is about to begin")
+    embed = _getting_ready(timer, then="is about to begin", lock="Nobody else can join this channel until it ends.")
     embed.add_field(name="Starting in", value=f"{bar}  **{_clock(left)}**", inline=False)
     return embed
 
@@ -244,11 +244,12 @@ def progress_bar(elapsed: timedelta, duration: timedelta) -> str:
 
 
 def _ended_embed(timer: MeditationTimer) -> discord.Embed:
-    # The time it ran, if it began: it was in progress, and the channel was locked.
+    # The time it ran, if it began.
     ran = None
     if timer.starts_at is not None and (timer.ended_at is None or timer.ended_at > timer.starts_at):
         ran = (timer.ended_at or timer.as_of) - timer.starts_at
-    reopened = " The channel is open again." if ran is not None else ""
+    # The channel was locked from the moment Start was pressed.
+    reopened = " The channel is open again." if timer.starts_at is not None else ""
     match timer.status:
         case SessionStatus.COMPLETED:
             title = "\N{PERSON WITH FOLDED HANDS} Meditation complete"
@@ -260,7 +261,7 @@ def _ended_embed(timer: MeditationTimer) -> discord.Embed:
             colour = discord.Colour.greyple()
         case SessionStatus.STOPPED:
             title = "Meditation cancelled"
-            description = f"<@{timer.ended_by}> cancelled the meditation before it began."
+            description = f"<@{timer.ended_by}> cancelled the meditation before it began.{reopened}"
             colour = discord.Colour.greyple()
         case SessionStatus.EXPIRED:
             title = "Meditation cancelled"

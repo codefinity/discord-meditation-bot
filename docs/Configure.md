@@ -52,7 +52,7 @@ Members start a meditation in the voice channel they are in, so any voice channe
 - If the channel denies **Speak** to @everyone, so that members stay silent, that silences the bot too: Discord drops its voice without an error. Add the bot's role in the channel's **Permissions** tab and allow it **Speak**. `/meditate` refuses to start in a channel where the bot can't speak, and says so.
 - Members with the **Administrator** permission can always join, even a locked channel.
 
-While a meditation runs, the bot changes the channel's permissions. When it ends, the bot puts back exactly what was there. Avoid editing the channel's permissions during a meditation: the bot would undo changes to Connect.
+From the moment Start is pressed until the meditation ends, the bot changes the channel's permissions. When it ends, the bot puts back exactly what was there. Avoid editing the channel's permissions during a meditation: the bot would undo changes to Connect.
 
 ## 4. Fill in the .env file
 

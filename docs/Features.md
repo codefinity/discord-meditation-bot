@@ -12,15 +12,15 @@ e. The member gets a private reply that says where the meditation is, and to pre
 ## 2. Get ready: Start, then the 30-second preparation
 As soon as `/meditate` is used, the bot posts a timer in the voice channel's text chat and joins the channel. The meditation does not begin until the moderator presses **Start** (the user's choice).
 
-a. The timer asks the members to **mute their microphone** and set their status to **Do Not Disturb**, and warns that nobody can join once the meditation begins.
+a. The timer asks the members to **mute their microphone** and set their status to **Do Not Disturb**, and warns that nobody can join once Start is pressed.
 b. It has a **Start** button and a **Stop** button. Only the moderator can press Start (the user's choice); anyone else who clicks it gets a private refusal that names who can.
 c. If Start is not pressed within **10 minutes**, the meditation is cancelled, and the timer says so. A server has one meditation at a time, so a forgotten one would otherwise stop anyone from starting another. The timer shows when this happens, and Discord counts it down by itself.
-d. When the moderator presses Start, the Start button goes away and the timer counts down the **30 seconds** to the start: a bar of 10 squares that shrinks by one square every 3 seconds, next to the time left (0:30, 0:27, ...).
+d. When the moderator presses Start, the bot **locks the channel** at once (the user's choice; see 4), so nobody joins during the preparation either. The Start button goes away and the timer counts down the **30 seconds** to the start: a bar of 10 squares that shrinks by one square every 3 seconds, next to the time left (0:30, 0:27, ...).
 
 ## 3. The meditation
 When the 30 seconds are up, the meditation begins.
 
-a. **Nobody can join the channel** while it runs (see 4).
+a. **Nobody can join the channel** while it runs: it has been locked since Start was pressed (see 4).
 b. The guide's voice, a calm female voice, says the user's script word for word (see `bot/core/domain/script.py`, checked by `tests/test_script.py`). The bot plays recordings that come with it, one per line (the user's request: no text to speech in the bot). They were made in advance with text to speech and softened for meditation (the user's request: less bright, a little warmer and lower, with gentler peaks, and about as loud as the bell), and can be replaced with recordings of a person's voice. Each line is followed by a short silence. The breathing cues ("Breathe in.", "Breathe out.", "Breathing in.", "Breathing out." and the counts between breaths) keep the pace of a calm, natural breath (the user's request): 3 seconds in (from "Breathe in." to "Breathe out."), 2 seconds out, then 2 seconds of rest, where the count goes. That is a 7-second breath, about 8.5 breaths a minute, timed from when each cue begins, so the pace stays the same at any voice speed.
 c. The meditation has three parts, each a third of its length:
    - **First third**, from the start: the welcome, then the bell, then counting after each breath ("Count one" after breathing out).
@@ -32,12 +32,13 @@ e. The timer now shows the meditation's progress: which part and section is unde
 f. When the time is up, the bot leaves the channel, unlocks it, and the timer says the meditation is complete.
 
 ## 4. Locking the channel
-While the meditation runs, nobody new can join the voice channel. Members already in it stay.
+From the moment the moderator presses Start (the user's choice), through the 30-second preparation and the meditation, nobody new can join the voice channel. Members already in it stay. Before Start is pressed, the channel is open, so members can still come in while the group gets ready.
 
 a. The bot denies Connect to @everyone and to every role or member whose permission overwrite in the channel allows it. It allows Connect to the moderator who started the meditation, so they can rejoin, and to itself.
-b. It remembers each Connect permission it changed, in the database, and puts back exactly what was there when the meditation ends, however it ends.
+b. It remembers each Connect permission it changed, in the database, and puts back exactly what was there when the meditation ends, however it ends, including when it is stopped during the preparation.
 c. Members with the Administrator permission can still join: Discord applies no permission overwrites to them.
-d. If Discord refuses to lock the channel (usually a missing permission), the meditation goes on with the channel open, and the bot puts back whatever part of the lock it made.
+d. The bot checks for Start once a second, so the channel is locked within a second of the press.
+e. If Discord refuses to lock the channel (usually a missing permission), the meditation goes on with the channel open, and the bot puts back whatever part of the lock it made.
 
 ## 5. Stopping early
 The timer has a **Stop** button. Only the moderator, the member who started the meditation, can use it (the user's choice), before Start is pressed or during the preparation (either cancels the meditation), or during the meditation. The bot stops speaking, leaves, unlocks the channel and shows on the timer who stopped it and when. Anyone else who clicks gets a private refusal that names who can stop it. If the moderator leaves, the meditation goes on until the time is up or everyone else leaves.
