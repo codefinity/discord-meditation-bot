@@ -1,5 +1,7 @@
-"""Reads voice channels and changes their permissions in Discord (driven adapter for the VoicePlatform port)."""
+"""Reads voice channels, changes their permissions and removes members who are not muted in Discord
+(driven adapter for the VoicePlatform port)."""
 
+import logging
 from collections.abc import Iterable
 
 import discord
@@ -7,12 +9,20 @@ import discord
 from bot.core.domain.channel_lock import ConnectPermission, TargetKind
 from bot.core.ports.driven.voice_platform import VoicePlatform
 
+log = logging.getLogger(__name__)
+
 AUDIT_LOG_REASON = "Meditation"
+REMOVED_REASON = "Not muted during a meditation"
+# Discord's answer when the member to disconnect has already left voice.
+NOT_CONNECTED_TO_VOICE = 40032
 
 
 class DiscordVoicePlatform(VoicePlatform):
     def __init__(self, client: discord.Client) -> None:
         self._client = client
+        # Members being removed now: a voice state update and the check when
+        # the time to mute runs out may both find the same member unmuted.
+        self._removing: set[tuple[int, int]] = set()
 
     async def bot_member_id(self) -> int:
         if self._client.user is None:
@@ -43,6 +53,48 @@ class DiscordVoicePlatform(VoicePlatform):
         if not isinstance(channel, discord.VoiceChannel):
             return None
         return sum(1 for member in channel.members if not member.bot)
+
+    async def unmuted_people(self, channel_id: int) -> list[int]:
+        channel = self._client.get_channel(channel_id)
+        if not isinstance(channel, discord.VoiceChannel):
+            return []
+        return [member.id for member in channel.members if not member.bot and not is_muted(member.voice)]
+
+    async def remove_unmuted(self, channel_id: int, member_id: int) -> bool:
+        channel = self._client.get_channel(channel_id)
+        if not isinstance(channel, discord.VoiceChannel):
+            return False
+        member = channel.guild.get_member(member_id)
+        if (
+            member is None
+            or member.voice is None
+            or member.voice.channel is None
+            or member.voice.channel.id != channel_id
+            or is_muted(member.voice)
+        ):
+            return False  # Gone, or muted since.
+        key = (channel_id, member_id)
+        if key in self._removing:
+            return False
+        self._removing.add(key)
+        try:
+            # Disconnecting needs Move Members.
+            await member.move_to(None, reason=REMOVED_REASON)
+        except discord.HTTPException as error:
+            if error.code == NOT_CONNECTED_TO_VOICE:
+                return False  # They left just now.
+            raise
+        finally:
+            self._removing.discard(key)
+        try:
+            await channel.send(
+                f"{member.mention} was removed from the channel for not being muted. "
+                "Everyone stays muted during the meditation.",
+                allowed_mentions=discord.AllowedMentions(users=[member]),
+            )
+        except discord.HTTPException:
+            log.warning("Could not say in channel %s why member %s was removed", channel_id, member_id, exc_info=True)
+        return True
 
     async def get_connect_permissions(self, channel_id: int) -> tuple[ConnectPermission, ...] | None:
         channel = self._client.get_channel(channel_id)
@@ -87,6 +139,14 @@ class DiscordVoicePlatform(VoicePlatform):
             await channel.set_permissions(
                 target, overwrite=None if overwrite.is_empty() else overwrite, reason=AUDIT_LOG_REASON
             )
+
+
+def is_muted(voice: discord.VoiceState | None) -> bool:
+    """Whether the member cannot be heard: muted or deafened by themselves, or muted by the server.
+
+    Push-to-talk does not count: a member who uses it is not muted.
+    """
+    return voice is not None and (voice.self_mute or voice.self_deaf or voice.mute)
 
 
 def _kind(target: discord.Role | discord.Member | discord.Object) -> TargetKind:

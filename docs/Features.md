@@ -12,10 +12,10 @@ e. The member gets a private reply that says where the meditation is, and to pre
 ## 2. Get ready: Start, then the 30-second preparation
 As soon as `/meditate` is used, the bot posts a timer in the voice channel's text chat and joins the channel. The meditation does not begin until the moderator presses **Start** (the user's choice).
 
-a. The timer asks the members to **mute their microphone** and set their status to **Do Not Disturb**, and warns that nobody can join once Start is pressed.
+a. The timer asks the members to **mute their microphone** and set their status to **Do Not Disturb**. It warns that nobody can join once Start is pressed, and that everyone then has 15 seconds to mute or is removed from the channel (see 5).
 b. It has a **Start** button and a **Stop** button. Only the moderator can press Start (the user's choice); anyone else who clicks it gets a private refusal that names who can.
 c. If Start is not pressed within **10 minutes**, the meditation is cancelled, and the timer says so. A server has one meditation at a time, so a forgotten one would otherwise stop anyone from starting another. The timer shows when this happens, and Discord counts it down by itself.
-d. When the moderator presses Start, the bot **locks the channel** at once (the user's choice; see 4), so nobody joins during the preparation either. The Start button goes away and the timer counts down the **30 seconds** to the start: a bar of 10 squares that shrinks by one square every 3 seconds, next to the time left (0:30, 0:27, ...).
+d. When the moderator presses Start, the bot **locks the channel** at once (the user's choice; see 4), so nobody joins during the preparation either. The Start button goes away and the timer counts down the **30 seconds** to the start: a bar of 10 squares that shrinks by one square every 3 seconds, next to the time left (0:30, 0:27, ...). Above it, a red bar of 5 squares counts down the **15 seconds to mute** (0:15, 0:12, ...), then turns into a reminder to stay muted (see 5).
 
 ## 3. The meditation
 When the 30 seconds are up, the meditation begins.
@@ -40,16 +40,27 @@ c. Members with the Administrator permission can still join: Discord applies no 
 d. The bot checks for Start once a second, so the channel is locked within a second of the press.
 e. If Discord refuses to lock the channel (usually a missing permission), the meditation goes on with the channel open, and the bot puts back whatever part of the lock it made.
 
-## 5. Stopping early
+## 5. Staying muted
+Everyone in the channel must be muted, from 15 seconds after Start until the meditation ends (the user's choice).
+
+a. When the moderator presses Start, the members have **15 seconds** to mute (`MUTE_TIME`). The timer shows a visual countdown (see 2d).
+b. When the 15 seconds are up, the bot **removes** from the voice channel everyone who isn't muted, the moderator included.
+c. From then until the meditation ends, anyone who **unmutes** is removed **immediately**, and so is anyone who joins unmuted (only the moderator and members with Administrator can join a locked channel).
+d. Removing means disconnecting from the voice channel (the user's choice of "kick"): the member stays in the server and can use other channels. The channel is locked, so they can't come back, except the moderator, who must then be muted. The bot posts a short note in the channel's text chat that names them and says why.
+e. Muted means muted or deafened by themselves, or muted by a server admin. Members who use push-to-talk count as unmuted, so they must click mute too. Bots are never removed.
+f. The bot needs **Move Members** to disconnect members. If it can't remove someone, it logs it, and the meditation goes on.
+g. If everyone is removed, nobody is left in the channel, so the meditation ends (see 7).
+
+## 6. Stopping early
 The timer has a **Stop** button. Only the moderator, the member who started the meditation, can use it (the user's choice), before Start is pressed or during the preparation (either cancels the meditation), or during the meditation. The bot stops speaking, leaves, unlocks the channel and shows on the timer who stopped it and when. Anyone else who clicks gets a private refusal that names who can stop it. If the moderator leaves, the meditation goes on until the time is up or everyone else leaves.
 
-## 6. Ending by itself
+## 7. Ending by itself
 - If everyone leaves the voice channel (the bot does not count), or the channel is deleted, the meditation ends.
 - If the moderator does not press Start within 10 minutes of `/meditate`, the meditation is cancelled (see 2c).
 - When the bot shuts down, it ends its meditations and unlocks their channels first.
 - If the bot stops without doing so (a crash or a power cut), it ends them and unlocks their channels when it starts again.
 
-## 7. Records
+## 8. Records
 The bot keeps a record of every meditation: the server, the channel, the moderator, its length, when `/meditate` was used and when the meditation began, when and how it ended (completed, stopped and by whom, abandoned, interrupted, or expired because nobody pressed Start).
 
 ## Open questions

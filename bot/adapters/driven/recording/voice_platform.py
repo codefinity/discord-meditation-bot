@@ -1,7 +1,8 @@
 """A voice channel that exists only in memory (driven adapter for the VoicePlatform port), for recording without Discord.
 
-The channel is open to everyone and always has a listener in it, so the
-meditation runs to its end. Locking and unlocking it change nothing.
+The channel is open to everyone and always has a listener in it, who is
+muted, so the meditation runs to its end. Locking and unlocking it change
+nothing.
 """
 
 from collections.abc import Iterable
@@ -27,6 +28,12 @@ class OfflineVoicePlatform(VoicePlatform):
 
     async def count_people(self, channel_id: int) -> int | None:
         return 1
+
+    async def unmuted_people(self, channel_id: int) -> list[int]:
+        return []  # The listener is muted.
+
+    async def remove_unmuted(self, channel_id: int, member_id: int) -> bool:
+        return False
 
     async def get_connect_permissions(self, channel_id: int) -> tuple[ConnectPermission, ...] | None:
         return (ConnectPermission(GUILD_ID, TargetKind.EVERYONE, None),)

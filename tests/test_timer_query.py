@@ -27,6 +27,7 @@ def test_a_preparing_meditation_shows_when_it_begins_and_ends(bot):
     assert shown.status is SessionStatus.PREPARING
     assert (shown.channel_id, shown.moderator_id, shown.duration_minutes) == (CHANNEL_ID, MODERATOR_ID, 30)
     assert shown.starts_at == STARTS_AT
+    assert shown.mute_by == STARTS_AT - timedelta(seconds=15)  # 15 seconds after Start
     assert shown.ends_at == STARTS_AT + timedelta(minutes=30)
     assert shown.as_of == NOW + timedelta(seconds=12)
     assert shown.section is None

@@ -86,6 +86,10 @@ class MeditationClient(discord.Client):
     ) -> None:
         if before.channel is not None and before.channel != after.channel:
             await self._end_if_abandoned(before.channel.id)
+        # Someone joined a channel, or unmuted, deafened, started a stream...:
+        # the core removes them if they must be muted and are not.
+        if after.channel is not None and not member.bot:
+            await self._remove_if_unmuted(after.channel.id)
 
     async def on_guild_channel_delete(self, channel: discord.abc.GuildChannel) -> None:
         await self._end_if_abandoned(channel.id)
@@ -98,6 +102,12 @@ class MeditationClient(discord.Client):
             return
         if session_id is not None:
             await self.finish_session(session_id)
+
+    async def _remove_if_unmuted(self, channel_id: int) -> None:
+        try:
+            await self.use_cases.remove_unmuted_people.execute(channel_id)
+        except Exception:
+            log.exception("Could not remove the people who are not muted from channel %s", channel_id)
 
     async def begin_session(self, started: MeditationStarted) -> bool:
         """Post the timer in the voice channel's text chat and start guiding the meditation.

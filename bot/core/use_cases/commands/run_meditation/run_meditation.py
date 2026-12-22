@@ -1,4 +1,5 @@
-"""Guide a meditation: wait for Start, lock the channel at once, speak the script at its times, and end it."""
+"""Guide a meditation: wait for Start, lock the channel at once, remove whoever has not muted in time,
+speak the script at its times, and end it."""
 
 import asyncio
 import logging
@@ -14,6 +15,7 @@ from bot.core.ports.driven.narrator import Narrator
 from bot.core.ports.driven.voice_platform import VoicePlatform
 from bot.core.ports.driving.commands.meditation import RunMeditationUseCase
 from bot.core.use_cases.ending import end_session, unlock_channel
+from bot.core.use_cases.muting import remove_unmuted_people
 
 log = logging.getLogger(__name__)
 
@@ -63,6 +65,14 @@ class RunMeditation(RunMeditationUseCase):
         # joins during the preparation either.
         if not await self._lock_channel(session):
             return
+        # The members have MUTE_TIME to mute, then whoever is not muted is
+        # removed (the user's choice). After that, the client removes anyone
+        # who unmutes, through RemoveUnmutedPeople.
+        assert session.mute_by is not None
+        await self._clock.sleep_until(session.mute_by)
+        if not await self._is_open(session_id):
+            return  # Stopped, or everyone left, while the members were muting.
+        await self._attempt("remove the people who are not muted", self._remove_unmuted(session.channel_id))
         await self._clock.sleep_until(session.starts_at)
         if not await self._repository.begin(session_id):
             return  # Stopped, or everyone left, during the preparation.
@@ -149,6 +159,9 @@ class RunMeditation(RunMeditationUseCase):
         session = await self._repository.get(session_id)
         if session is not None:
             await unlock_channel(repository=self._repository, platform=self._platform, session=session)
+
+    async def _remove_unmuted(self, channel_id: int) -> None:
+        await remove_unmuted_people(self._platform, channel_id)
 
     async def _play(self, channel_id: int, step: Step) -> None:
         match step:

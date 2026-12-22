@@ -30,6 +30,7 @@ from bot.core.ports.driven.meditation_repository import MeditationRepository
 from bot.core.ports.driven.narrator import Narrator
 from bot.core.use_cases.commands.end_abandoned_meditation import EndAbandonedMeditation
 from bot.core.use_cases.commands.interrupt_meditations import InterruptMeditations
+from bot.core.use_cases.commands.remove_unmuted_people import RemoveUnmutedPeople
 from bot.core.use_cases.commands.run_meditation import RunMeditation
 from bot.core.use_cases.commands.start_countdown import StartCountdown
 from bot.core.use_cases.commands.start_meditation import StartMeditation
@@ -114,6 +115,7 @@ def build_use_cases(
         end_abandoned_meditation=EndAbandonedMeditation(
             platform=platform, repository=repository, narrator=narrator, clock=clock
         ),
+        remove_unmuted_people=RemoveUnmutedPeople(platform=platform, repository=repository, clock=clock),
         interrupt_meditations=InterruptMeditations(
             platform=platform, repository=repository, narrator=narrator, clock=clock
         ),

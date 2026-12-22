@@ -17,8 +17,9 @@ from bot.core.ports.driving.queries.meditation import MeditationTimer
 
 CREATED_AT = datetime(2026, 12, 22, 18, 0, tzinfo=UTC)  # /meditate
 STARTS_AT = CREATED_AT + timedelta(seconds=30)  # if Start is pressed at once
+MUTE_BY = CREATED_AT + timedelta(seconds=15)  # everyone must be muted 15 seconds after Start
 SESSION_ID = "a" * 32
-BLUE, PURPLE, GREEN, EMPTY = "🟦", "🟪", "🟩", "⬛"
+BLUE, PURPLE, GREEN, RED, EMPTY = "🟦", "🟪", "🟩", "🟥", "⬛"
 
 
 def timer(status=SessionStatus.PREPARING, *, at: float, minutes=20, ended_after=None, section=None, started=True):
@@ -34,6 +35,7 @@ def timer(status=SessionStatus.PREPARING, *, at: float, minutes=20, ended_after=
         duration_minutes=minutes,
         start_by=CREATED_AT + timedelta(minutes=10),
         starts_at=STARTS_AT if started else None,
+        mute_by=MUTE_BY if started else None,
         ends_at=STARTS_AT + timedelta(minutes=minutes) if started else None,
         ended_at=STARTS_AT + timedelta(seconds=ended_after) if ended_after is not None else None,
         ended_by=100 if status is SessionStatus.STOPPED else None,
@@ -55,15 +57,43 @@ def timer(status=SessionStatus.PREPARING, *, at: float, minutes=20, ended_after=
 )
 def test_the_preparation_counts_down_30_seconds(before_start, bar, clock):
     embed = timer_embed(timer(at=-before_start))
-    [field] = embed.fields
+    [field] = [f for f in embed.fields if f.name == "Starting in"]
     assert field.value == f"{bar}  **{clock}**"
     assert embed.colour == discord.Colour.gold()
 
 
 @pytest.mark.parametrize(
+    ("before_start", "bar", "clock"),
+    [
+        (30, RED * 5, "0:15"),  # Start was just pressed
+        (27, RED * 4 + EMPTY, "0:12"),
+        (16, RED + EMPTY * 4, "0:01"),
+    ],
+)
+def test_after_start_the_timer_counts_down_15_seconds_to_mute(before_start, bar, clock):
+    embed = timer_embed(timer(at=-before_start))
+    [mute, starting] = embed.fields
+    assert mute.name.endswith("Mute your microphone now")
+    assert mute.value == f"{bar}  **{clock}**\nAnyone who isn't muted then is removed from the channel."
+    assert starting.name == "Starting in"
+
+
+@pytest.mark.parametrize("before_start", [15, 3, 0])
+def test_once_the_time_to_mute_is_up_the_timer_says_to_stay_muted(before_start):
+    embed = timer_embed(timer(at=-before_start))
+    [mute, starting] = embed.fields
+    assert mute.name.endswith("Stay muted")
+    assert mute.value == "Anyone who unmutes is removed from the channel."
+
+
+@pytest.mark.parametrize(
     ("status", "lock"),
     [
-        (SessionStatus.WAITING, "Once Start is pressed, nobody else can join this channel."),
+        (
+            SessionStatus.WAITING,
+            "Once Start is pressed, nobody else can join this channel, and everyone has 15 seconds to mute. "
+            "Anyone who isn't muted by then, or who unmutes later, is removed from the channel.",
+        ),
         (SessionStatus.PREPARING, "Nobody else can join this channel until it ends."),
     ],
 )
@@ -125,6 +155,7 @@ def test_a_running_meditation_shows_its_part_section_and_time_left():
         timer(SessionStatus.IN_PROGRESS, at=10 * 60 + 5, section="Following the breath")
     )
     assert embed.description.startswith("Part 2 of 3 · **Following the breath**")
+    assert embed.description.endswith("Stay muted: anyone who unmutes is removed from the channel.")
     [field] = embed.fields
     assert field.value.endswith("**9:55**")
 

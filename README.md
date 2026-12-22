@@ -6,7 +6,7 @@ This Discord bot guides a breathing meditation in a voice channel. Anyone in a v
 
 1. A member joins a voice channel and types **/meditate**, choosing **20, 30, 45 or 60 minutes**. Anyone can start a meditation.
 2. The bot posts a timer in the voice channel's text chat and joins the channel. The timer asks everyone to **mute their microphone** and set their status to **Do Not Disturb**.
-3. When everyone is ready, the member who started it presses **Start** on the timer. The bot **locks the channel** at once: nobody new can join until the meditation ends. People already in the channel stay. The timer counts down **30 seconds**. If nobody presses Start within 10 minutes, the meditation is cancelled.
+3. When everyone is ready, the member who started it presses **Start** on the timer. The bot **locks the channel** at once: nobody new can join until the meditation ends. People already in the channel stay. The timer counts down **30 seconds**, and everyone has the first **15 seconds** to mute: a red bar counts them down. Then the bot **removes from the channel anyone who isn't muted**, and from then on anyone who unmutes, at once. If nobody presses Start within 10 minutes, the meditation is cancelled.
 4. The meditation begins.
 5. The guide's voice talks the group through the meditation, in three parts of equal length, each opening with a bell:
    - counting after each breath;
@@ -27,6 +27,7 @@ The meditation also ends by itself if everyone leaves the channel.
 - The bot guides one meditation per server at a time, because Discord lets a bot be in only one voice channel per server.
 - Members with the **Administrator** permission can join a locked channel: Discord doesn't apply channel permissions to them.
 - Only the member who started the meditation can rejoin the locked channel. Anyone else who drops out, even by accident, has to wait until it ends.
+- Anyone who unmutes during the meditation, even by accident, is removed from the channel and can't come back. Members who use push-to-talk show as unmuted to Discord, so they must click mute too.
 - Only the member who started the meditation can stop it. If they leave, it goes on until the time is up or everyone else leaves.
 - Anyone can use `/meditate`. To limit who can, open **Server Settings > Integrations**, choose the bot, and set who can use the command.
 - If Discord refuses to lock the channel, usually because of a missing permission, the meditation goes on with the channel open. See [Configure](docs/Configure.md#check-the-meditation-channels).

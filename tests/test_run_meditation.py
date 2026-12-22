@@ -440,3 +440,98 @@ def test_the_members_already_in_the_channel_stay(bot):
     run(bot)
 
     assert bot.platform.voice[MEMBER_ID] == CHANNEL_ID
+
+
+# --- Muting: 15 seconds after Start, whoever is not muted is removed ---
+
+MUTE_BY = NOW + timedelta(seconds=15)  # Start is pressed at once
+
+
+def note_removals(bot) -> list:
+    """Note when each member is removed."""
+    removed_at = []
+    remove = bot.platform.remove_unmuted
+
+    async def noting(channel_id, member_id):
+        removed_at.append((bot.clock.now(), member_id))
+        return await remove(channel_id, member_id)
+
+    bot.platform.remove_unmuted = noting
+    return removed_at
+
+
+def test_whoever_is_not_muted_15_seconds_after_start_is_removed_even_the_moderator(bot):
+    bot.platform.unmuted = {MODERATOR_ID, MEMBER_ID}
+    removed_at = note_removals(bot)
+
+    run(bot)
+
+    assert removed_at == [(MUTE_BY, MODERATOR_ID), (MUTE_BY, MEMBER_ID)]
+    assert MODERATOR_ID not in bot.platform.voice and MEMBER_ID not in bot.platform.voice
+
+
+def test_members_who_are_muted_stay(bot):
+    bot.platform.unmuted = {MEMBER_ID}
+
+    run(bot)
+
+    assert bot.platform.removed == [MEMBER_ID]
+    assert bot.platform.voice[MODERATOR_ID] == CHANNEL_ID
+
+
+def test_a_member_who_mutes_just_in_time_stays(bot):
+    bot.platform.unmuted = {MEMBER_ID}
+    sleep_until = bot.clock.sleep_until
+
+    async def mutes_just_in_time(moment):
+        if moment == MUTE_BY:
+            bot.platform.unmuted.discard(MEMBER_ID)
+        await sleep_until(moment)
+
+    bot.clock.sleep_until = mutes_just_in_time
+    run(bot)
+
+    assert bot.platform.removed == []
+
+
+def test_bots_are_never_removed(bot):
+    other_bot = 998
+    bot.platform.bots.add(other_bot)
+    bot.platform.voice[other_bot] = CHANNEL_ID
+    bot.platform.unmuted = {other_bot, BOT_ID}
+
+    run(bot)
+
+    assert bot.platform.removed == []
+
+
+def test_nobody_is_removed_from_a_meditation_stopped_before_the_time_to_mute_is_up(bot):
+    bot.platform.unmuted = {MEMBER_ID}
+
+    async def scenario():
+        session_id = await start(bot)
+        sleep_until = bot.clock.sleep_until
+
+        async def stopped_while_muting(moment):
+            if moment == MUTE_BY:
+                await stop(bot, session_id)
+            await sleep_until(moment)
+
+        bot.clock.sleep_until = stopped_while_muting
+        await bot.run.execute(session_id)
+
+    asyncio.run(scenario())
+
+    assert bot.platform.removed == []
+    assert bot.narrator.lines == []
+
+
+def test_the_meditation_goes_on_if_nobody_can_be_removed(bot):
+    bot.platform.unmuted = {MEMBER_ID}
+    bot.platform.remove_error = PermissionError("Missing Permissions")  # no Move Members
+
+    session_id = run(bot)
+
+    assert bot.repository.sessions[session_id].status is SessionStatus.COMPLETED
+    assert bot.platform.voice[MEMBER_ID] == CHANNEL_ID
+    assert bot.narrator.times_of("say")[0] == STARTS_AT

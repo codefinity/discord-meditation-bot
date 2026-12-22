@@ -1,4 +1,5 @@
-"""Port for what the bot reads from Discord about voice channels, and the permissions it changes there."""
+"""Port for what the bot reads from Discord about voice channels, the permissions it changes there, and
+removing members who are not muted."""
 
 from abc import ABC, abstractmethod
 from collections.abc import Iterable
@@ -22,6 +23,22 @@ class VoicePlatform(ABC):
     @abstractmethod
     async def count_people(self, channel_id: int) -> int | None:
         """Return how many people (not bots) are in the voice channel, or None if it no longer exists."""
+
+    @abstractmethod
+    async def unmuted_people(self, channel_id: int) -> list[int]:
+        """Return the IDs of the people (not bots) in the voice channel who are not muted.
+
+        Muted means muted or deafened by themselves, or muted by the server.
+        Return [] if the channel no longer exists.
+        """
+
+    @abstractmethod
+    async def remove_unmuted(self, channel_id: int, member_id: int) -> bool:
+        """Disconnect the member from the voice channel because they are not muted, and tell the channel why.
+
+        Return False, and do nothing, if they are no longer in the channel or
+        are muted now. Raise if Discord refuses, such as for a missing permission.
+        """
 
     @abstractmethod
     async def get_connect_permissions(self, channel_id: int) -> tuple[ConnectPermission, ...] | None:

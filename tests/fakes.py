@@ -20,6 +20,7 @@ from bot.core.ports.driving.commands.meditation import (
 )
 from bot.core.use_cases.commands.end_abandoned_meditation import EndAbandonedMeditation
 from bot.core.use_cases.commands.interrupt_meditations import InterruptMeditations
+from bot.core.use_cases.commands.remove_unmuted_people import RemoveUnmutedPeople
 from bot.core.use_cases.commands.run_meditation import RunMeditation
 from bot.core.use_cases.commands.start_countdown import StartCountdown
 from bot.core.use_cases.commands.start_meditation import StartMeditation
@@ -61,6 +62,9 @@ class FakePlatform(VoicePlatform):
     def __init__(self) -> None:
         self.voice: dict[int, int] = {}  # member ID -> voice channel ID
         self.bots: set[int] = {BOT_ID}
+        self.unmuted: set[int] = set()  # members who are not muted; everyone else is
+        self.removed: list[int] = []  # members removed for not being muted, in order
+        self.remove_error: Exception | None = None  # raised when removing a member
         # channel ID -> target ID -> Connect permission; a channel exists if it is here
         self.permissions: dict[int, dict[int, ConnectPermission]] = {}
         self.changes: list[tuple[ConnectPermission, ...]] = []  # each set_connect_permissions call
@@ -90,6 +94,22 @@ class FakePlatform(VoicePlatform):
         if channel_id not in self.permissions:
             return None
         return sum(1 for member, c in self.voice.items() if c == channel_id and member not in self.bots)
+
+    async def unmuted_people(self, channel_id):
+        return [
+            member
+            for member, c in self.voice.items()
+            if c == channel_id and member not in self.bots and member in self.unmuted
+        ]
+
+    async def remove_unmuted(self, channel_id, member_id):
+        if self.voice.get(member_id) != channel_id or member_id not in self.unmuted:
+            return False
+        if self.remove_error is not None:
+            raise self.remove_error
+        del self.voice[member_id]
+        self.removed.append(member_id)
+        return True
 
     async def get_connect_permissions(self, channel_id):
         if channel_id not in self.permissions:
@@ -259,6 +279,7 @@ class Bot:
     run: RunMeditation
     stop: StopMeditation
     end_abandoned: EndAbandonedMeditation
+    remove_unmuted: RemoveUnmutedPeople
     interrupt: InterruptMeditations
     get_timer: GetMeditationTimer
 
@@ -279,6 +300,7 @@ def make_bot() -> Bot:
         run=RunMeditation(**ports),
         stop=StopMeditation(**ports),
         end_abandoned=EndAbandonedMeditation(**ports),
+        remove_unmuted=RemoveUnmutedPeople(platform=platform, repository=repository, clock=clock),
         interrupt=InterruptMeditations(**ports),
         get_timer=GetMeditationTimer(read_store=FakeReadStore(repository), clock=clock),
     )

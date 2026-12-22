@@ -19,7 +19,7 @@ You need the **Manage Server** permission on the server.
 Open this link, with your Application ID in place of `APPLICATION_ID`:
 
 ```
-https://discord.com/oauth2/authorize?client_id=APPLICATION_ID&scope=bot+applications.commands&permissions=271600640
+https://discord.com/oauth2/authorize?client_id=APPLICATION_ID&scope=bot+applications.commands&permissions=288377856
 ```
 
 Choose your server, leave every permission ticked, and click **Authorize**. To use the bot in several servers, open the link once for each server.
@@ -34,8 +34,9 @@ The `applications.commands` scope lets the bot add the `/meditate` command. The 
 | Connect | Joining the voice channel to guide the meditation |
 | Speak | Speaking and ringing the bell |
 | Manage Roles | Changing who can join the channel while a meditation runs. Channel settings call this **Manage Permissions**. |
+| Move Members | Removing from the voice channel anyone who isn't muted during a meditation |
 
-Discord creates a role named after the bot that holds these permissions. Don't remove the permissions from that role. The bot doesn't need **Administrator**, so don't give it that.
+Discord creates a role named after the bot that holds these permissions. Don't remove the permissions from that role. If you invited the bot before it removed unmuted members, its role lacks **Move Members**: open the link above again, or turn on **Move Members** for the bot's role in **Server Settings > Roles**. The bot doesn't need **Administrator**, so don't give it that.
 
 ## 3. Prepare the server
 
@@ -47,7 +48,7 @@ Any member can start a meditation with `/meditate`, and only the member who star
 
 Members start a meditation in the voice channel they are in, so any voice channel can host one. In each channel you plan to meditate in:
 
-- The bot needs **View Channel**, **Send Messages**, **Embed Links**, **Connect**, **Speak** and **Manage Permissions**. It has them from its role unless the channel or its category denies them. Check the channel's **Permissions** tab, and its category's.
+- The bot needs **View Channel**, **Send Messages**, **Embed Links**, **Connect**, **Speak**, **Manage Permissions** and **Move Members**. It has them from its role unless the channel or its category denies them. Check the channel's **Permissions** tab, and its category's.
 - Discord lets the bot change a permission overwrite only if the bot holds every permission that overwrite allows or denies. To lock the channel, the bot changes the overwrite of @everyone, and of every role or member whose overwrite allows Connect. Suppose such a role's overwrite also allows a permission the bot doesn't have, such as **Priority Speaker**. Discord then refuses the lock: the meditation still runs, but anyone can join, and the bot logs `Could not lock channel`. To fix it, open the channel's **Permissions** tab, add the bot's role, and allow it **Manage Permissions** there. That lets it change any overwrite in that channel.
 - If the channel denies **Speak** to @everyone, so that members stay silent, that silences the bot too: Discord drops its voice without an error. Add the bot's role in the channel's **Permissions** tab and allow it **Speak**. `/meditate` refuses to start in a channel where the bot can't speak, and says so.
 - Members with the **Administrator** permission can always join, even a locked channel.

@@ -13,6 +13,18 @@ class EndAbandonedMeditationUseCase(ABC):
         """
 
 
+class RemoveUnmutedPeopleUseCase(ABC):
+    @abstractmethod
+    async def execute(self, channel_id: int) -> list[int]:
+        """Remove everyone who is not muted from the voice channel, if its meditation requires them to be muted.
+
+        From MUTE_TIME after Start until the meditation ends, everyone in its
+        channel must be muted. Call it whenever a person's voice state changes
+        in a voice channel: when they unmute, or join it unmuted. Return the
+        IDs of the members it removed.
+        """
+
+
 class InterruptMeditationsUseCase(ABC):
     @abstractmethod
     async def execute(self) -> None:

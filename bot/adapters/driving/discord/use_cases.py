@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from bot.core.ports.driving.commands.housekeeping import (
     EndAbandonedMeditationUseCase,
     InterruptMeditationsUseCase,
+    RemoveUnmutedPeopleUseCase,
 )
 from bot.core.ports.driving.commands.meditation import (
     RunMeditationUseCase,
@@ -29,6 +30,7 @@ class UseCases:
     # What the bot does by itself
     run_meditation: RunMeditationUseCase  # guides each meditation /meditate started
     end_abandoned_meditation: EndAbandonedMeditationUseCase
+    remove_unmuted_people: RemoveUnmutedPeopleUseCase  # whenever someone in voice unmutes or joins
     interrupt_meditations: InterruptMeditationsUseCase
 
     # --- Queries ---

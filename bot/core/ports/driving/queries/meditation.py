@@ -25,6 +25,8 @@ class MeditationTimer:
     """When it is cancelled if the moderator has not pressed Start."""
     starts_at: datetime | None
     """When the meditation begins. None until the moderator presses Start."""
+    mute_by: datetime | None
+    """When everyone must be muted, or be removed from the channel. None until the moderator presses Start."""
     ends_at: datetime | None
     """When the meditation is due to end. None until the moderator presses Start."""
     ended_at: datetime | None

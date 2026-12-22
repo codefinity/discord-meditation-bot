@@ -20,6 +20,7 @@ Discord adapter (`adapters/driving/discord/`), which calls the core only through
 - The slash command `/meditate` and the timer's Start and Stop buttons, in `ui/meditation.py`, together with the timer itself.
 - Event handlers in `client.py`:
   - A member leaves a voice channel (`on_voice_state_update`), which may end its meditation.
+  - A person joins a voice channel or changes their voice state, such as unmuting (`on_voice_state_update`), which runs `RemoveUnmutedPeople`: once everyone must be muted, it removes them if they aren't.
   - A channel is deleted (`on_guild_channel_delete`), likewise.
   - The bot connects for the first time (`on_ready`), which interrupts the meditations a previous run left behind.
   - The bot shuts down (`close`), which interrupts its own.
@@ -28,22 +29,22 @@ Discord adapter (`adapters/driving/discord/`), which calls the core only through
 ## Core
 
 - `domain/`: the rules, as plain Python.
-  - `meditation.py`: the `MeditationSession` entity, its statuses, the lengths on offer, the 30-second preparation and the 10 minutes the moderator has to press Start.
+  - `meditation.py`: the `MeditationSession` entity, its statuses, the lengths on offer, the 30-second preparation, the 15 seconds after Start to mute (`MUTE_TIME`, and when muting is required), and the 10 minutes the moderator has to press Start.
   - `script.py`: what the guide says, section by section, and when each section starts. The user's words are data here, not code.
   - `channel_lock.py`: which Connect permissions to change to lock a channel, and how to put them back.
   - `errors.py`: the `DomainError`s, the requests the bot refuses.
 - `ports/`: the interfaces the core defines. Every method is async, because discord.py runs on asyncio and a blocking call would stall every other event. The one exception is `Clock.now()`, which never blocks.
   - `driving/`: what the core offers to driving adapters, one port per use case with its request type, split into commands and queries.
     - `commands/meditation.py`: `StartMeditation` (`/meditate`), `StartCountdown` (the Start button), `RunMeditation`, `StopMeditation`.
-    - `commands/housekeeping.py`: `EndAbandonedMeditation`, `InterruptMeditations`.
+    - `commands/housekeeping.py`: `EndAbandonedMeditation`, `RemoveUnmutedPeople`, `InterruptMeditations`.
     - `queries/meditation.py`: `GetMeditationTimer`, and its read model `MeditationTimer`.
   - `driven/`: what the core needs from outside.
     - `MeditationRepository`: the write side. Saves sessions and changes their state.
     - `MeditationReadStore`: the read side. Reads sessions for the queries.
-    - `VoicePlatform`: reads voice channels in Discord (who is in which, how many people) and changes their Connect permissions.
+    - `VoicePlatform`: reads voice channels in Discord (who is in which, how many people, who isn't muted), changes their Connect permissions, and removes members who aren't muted.
     - `Narrator`: the guide's voice: joins a voice channel, speaks a line, rings the bell, leaves.
     - `Clock`: the time, and waiting until a given time. The tests use a clock that jumps instead of waiting, so a whole meditation runs in an instant.
-- `use_cases/`: one folder per use case, split like the driving ports. `ending.py` holds how a session ends (record it, unlock the channel, leave), which every command that ends a session shares.
+- `use_cases/`: one folder per use case, split like the driving ports. `ending.py` holds how a session ends (record it, unlock the channel, leave), which every command that ends a session shares; `muting.py` holds removing the people who aren't muted, shared by `RunMeditation` (when the 15 seconds to mute are up) and `RemoveUnmutedPeople` (after that).
 
 Anyone may start a meditation, and becomes its moderator; only the moderator may press its Start or Stop button. Everyone can click them, so `StartCountdown` and `StopMeditation` check who clicked in the core, from the member ID the UI passes, not in the UI.
 

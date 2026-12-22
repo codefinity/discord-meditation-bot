@@ -2,8 +2,8 @@
 
 The timer is one message in the voice channel's text chat. It first asks
 members to mute themselves and set Do Not Disturb, and waits for the
-moderator to press Start. It then counts down the preparation, shows the
-meditation's progress, and finally how it ended. It is redrawn every few
+moderator to press Start. It then counts down the time left to mute and the
+preparation, shows the meditation's progress, and finally how it ended. It is redrawn every few
 seconds by editing only that message: Discord limits how often a bot can
 edit messages, so it cannot be redrawn every second.
 """
@@ -22,6 +22,7 @@ from bot.adapters.driving.discord.ui.messages import client_of, refuse, reply, r
 from bot.core.domain.errors import DomainError
 from bot.core.domain.meditation import (
     DURATION_CHOICES,
+    MUTE_TIME,
     PREPARATION_TIME,
     START_TIME_LIMIT,
     SessionStatus,
@@ -43,6 +44,8 @@ log = logging.getLogger(__name__)
 WAITING_CHECK = 1  # seconds: how often a timer waiting for Start checks whether it was pressed
 PREPARATION_STEP = 3  # seconds: one square of the bar
 PREPARATION_SQUARES = 10
+MUTE_SQUARES = round(MUTE_TIME / timedelta(seconds=PREPARATION_STEP))  # one square every 3 seconds
+MUTE_SQUARE = "\N{LARGE RED SQUARE}"
 MEDITATION_STEP = 10  # seconds
 SQUARES_PER_PART = 4  # The bar shows the meditation's three parts in three colours.
 PART_SQUARES = ("\N{LARGE BLUE SQUARE}", "\N{LARGE PURPLE SQUARE}", "\N{LARGE GREEN SQUARE}")
@@ -51,6 +54,8 @@ EMPTY_SQUARE = "\N{BLACK LARGE SQUARE}"
 FINISHING_STEP = 2  # seconds
 
 PREPARATION_SECONDS = int(PREPARATION_TIME.total_seconds())
+MUTE_SECONDS = int(MUTE_TIME.total_seconds())
+MUTED = "\N{SPEAKER WITH CANCELLATION STROKE}"
 
 
 @app_commands.command(name="meditate", description="Start a guided breathing meditation in your voice channel.")
@@ -173,8 +178,8 @@ def timer_embed(timer: MeditationTimer) -> discord.Embed:
     return _ended_embed(timer)
 
 
-def _getting_ready(timer: MeditationTimer, *, then: str, lock: str) -> discord.Embed:
-    """The timer before the meditation begins, with what happens next, and when the channel is locked."""
+def _getting_ready(timer: MeditationTimer, *, then: str, rules: str) -> discord.Embed:
+    """The timer before the meditation begins, with what happens next, and the rules of the channel."""
     return discord.Embed(
         title="\N{PERSON IN LOTUS POSITION} Get ready to meditate",
         description=(
@@ -182,14 +187,21 @@ def _getting_ready(timer: MeditationTimer, *, then: str, lock: str) -> discord.E
             f"{then} in this channel.\n\n"
             "\N{SPEAKER WITH CANCELLATION STROKE} **Mute your microphone.**\n"
             "\N{NO ENTRY} **Set your status to Do Not Disturb.**\n\n"
-            f"{lock}"
+            f"{rules}"
         ),
         colour=discord.Colour.gold(),
     )
 
 
 def _waiting_embed(timer: MeditationTimer) -> discord.Embed:
-    embed = _getting_ready(timer, then="will begin", lock="Once Start is pressed, nobody else can join this channel.")
+    embed = _getting_ready(
+        timer,
+        then="will begin",
+        rules=(
+            f"Once Start is pressed, nobody else can join this channel, and everyone has {MUTE_SECONDS} seconds "
+            "to mute. Anyone who isn't muted by then, or who unmutes later, is removed from the channel."
+        ),
+    )
     embed.add_field(
         name="Waiting for Start",
         value=(
@@ -206,9 +218,23 @@ def _preparation_embed(timer: MeditationTimer, starts_at: datetime) -> discord.E
     left = max(starts_at - timer.as_of, timedelta(0))
     filled = min(math.ceil(left / PREPARATION_TIME * PREPARATION_SQUARES), PREPARATION_SQUARES)
     bar = PART_SQUARES[0] * filled + EMPTY_SQUARE * (PREPARATION_SQUARES - filled)
-    embed = _getting_ready(timer, then="is about to begin", lock="Nobody else can join this channel until it ends.")
+    embed = _getting_ready(timer, then="is about to begin", rules="Nobody else can join this channel until it ends.")
+    embed.add_field(**_mute_field(timer), inline=False)
     embed.add_field(name="Starting in", value=f"{bar}  **{_clock(left)}**", inline=False)
     return embed
+
+
+def _mute_field(timer: MeditationTimer) -> dict[str, str]:
+    """The time left to mute, as a red bar that empties, then the rule that everyone stays muted."""
+    mute_left = timer.mute_by - timer.as_of if timer.mute_by is not None else timedelta(0)
+    if mute_left <= timedelta(0):
+        return {"name": f"{MUTED} Stay muted", "value": "Anyone who unmutes is removed from the channel."}
+    filled = min(math.ceil(mute_left / MUTE_TIME * MUTE_SQUARES), MUTE_SQUARES)
+    bar = MUTE_SQUARE * filled + EMPTY_SQUARE * (MUTE_SQUARES - filled)
+    return {
+        "name": f"{MUTED} Mute your microphone now",
+        "value": f"{bar}  **{_clock(mute_left)}**\nAnyone who isn't muted then is removed from the channel.",
+    }
 
 
 def _meditation_embed(timer: MeditationTimer, starts_at: datetime) -> discord.Embed:
@@ -221,7 +247,8 @@ def _meditation_embed(timer: MeditationTimer, starts_at: datetime) -> discord.Em
         description=(
             f"Part {part + 1} of 3 · **{timer.section or 'Getting started'}**\n"
             f"Ends at {discord.utils.format_dt(ends_at, 't')} "
-            f"({discord.utils.format_dt(ends_at, 'R')})"
+            f"({discord.utils.format_dt(ends_at, 'R')})\n\n"
+            f"{MUTED} Stay muted: anyone who unmutes is removed from the channel."
         ),
         colour=discord.Colour.purple(),
     )

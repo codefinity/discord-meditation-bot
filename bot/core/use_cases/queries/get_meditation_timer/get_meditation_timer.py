@@ -2,7 +2,7 @@
 
 from datetime import timedelta
 
-from bot.core.domain.meditation import START_TIME_LIMIT, SessionStatus
+from bot.core.domain.meditation import START_TIME_LIMIT, SessionStatus, mute_deadline
 from bot.core.domain.script import section_at
 from bot.core.ports.driven.clock import Clock
 from bot.core.ports.driven.meditation_read_store import MeditationReadStore
@@ -38,6 +38,7 @@ class GetMeditationTimer(GetMeditationTimerUseCase):
             duration_minutes=record.duration_minutes,
             start_by=record.created_at + START_TIME_LIMIT,
             starts_at=record.starts_at,
+            mute_by=mute_deadline(record.starts_at),
             ends_at=record.starts_at + duration if record.starts_at is not None else None,
             ended_at=record.ended_at,
             ended_by=record.ended_by,

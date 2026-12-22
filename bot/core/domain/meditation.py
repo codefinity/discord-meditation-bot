@@ -15,6 +15,12 @@ DURATION_CHOICES = (20, 30, 45, 60)
 # Disturb (the user's choice).
 PREPARATION_TIME = timedelta(seconds=30)
 
+# How long the members have, after Start is pressed, to mute their microphones.
+# Then anyone in the channel who is not muted is removed from it, and so is
+# anyone who unmutes, until the meditation ends (the user's choice).
+MUTE_TIME = timedelta(seconds=15)
+assert MUTE_TIME <= PREPARATION_TIME, "everyone must be muted before the meditation begins"
+
 # How long the moderator has to press Start after /meditate. A server has one
 # meditation at a time, so one that is never started would stop anyone else
 # from starting another; it is cancelled after this long.
@@ -75,6 +81,25 @@ class MeditationSession:
     def ends_at(self) -> datetime | None:
         """When the meditation is due to end, if nobody stops it. None until the moderator presses Start."""
         return self.starts_at + self.duration if self.starts_at is not None else None
+
+    @property
+    def mute_by(self) -> datetime | None:
+        """When everyone in the channel must be muted. None until the moderator presses Start."""
+        return mute_deadline(self.starts_at)
+
+    def requires_mute(self, now: datetime) -> bool:
+        """Whether anyone in the channel who is not muted is removed from it now: from mute_by until the end."""
+        if self.status is SessionStatus.IN_PROGRESS:
+            return True
+        return self.status is SessionStatus.PREPARING and self.mute_by is not None and now >= self.mute_by
+
+
+def mute_deadline(starts_at: datetime | None) -> datetime | None:
+    """When everyone must be muted in a meditation that begins at starts_at: MUTE_TIME after Start was pressed.
+
+    Pressing Start sets starts_at PREPARATION_TIME later. None if Start was not pressed.
+    """
+    return starts_at - PREPARATION_TIME + MUTE_TIME if starts_at is not None else None
 
 
 def new_session(
