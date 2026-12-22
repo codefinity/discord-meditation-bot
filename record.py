@@ -7,8 +7,8 @@ This is a second composition root, beside main.py. It runs the bot's own
 RunMeditation use case with adapters that need no Discord: a clock that jumps
 instead of waiting, a voice channel that exists only in memory, and a
 narrator that notes when each line and bell would be heard. FFmpeg then mixes
-them into one file. The voice comes from the same .env settings and audio
-folder as the bot's, so a recording sounds like the bot.
+them into one file. The sounds are the bot's own, from its audio folder, so a
+recording sounds like the bot.
 """
 
 import argparse
@@ -23,6 +23,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+from bot.adapters.driven.audio.library import AudioLibrary
 from bot.adapters.driven.recording.clock import VirtualClock
 from bot.adapters.driven.recording.mixdown import SAMPLE_RATE, decode, encode_mp3, track
 from bot.adapters.driven.recording.narrator import Clip, Decoder, RecordingNarrator, Sounds
@@ -35,11 +36,10 @@ from bot.adapters.driven.recording.voice_platform import (
 from bot.adapters.driven.sqlalchemy.meditation_repository import SqlAlchemyMeditationRepository
 from bot.adapters.driven.sqlite.schema import create_schema
 from bot.core.domain.meditation import DURATION_CHOICES, MeditationSession, new_session
-from bot.core.domain.script import spoken_lines
 from bot.core.ports.driving.commands.meditation import StartCountdownRequest
 from bot.core.use_cases.commands.run_meditation import RunMeditation
 from bot.core.use_cases.commands.start_countdown import StartCountdown
-from main import audio_library, load_voice_settings
+from main import check_sounds, load_audio_folder
 
 log = logging.getLogger("record")
 
@@ -50,7 +50,7 @@ async def guide(
     """Guide one meditation with RunMeditation, as the bot does, in moments.
 
     Return the session and each sound at the time it is heard. Raise
-    RuntimeError if a sound could not be made.
+    RuntimeError if a sound could not be found or read.
     """
     clock = VirtualClock(datetime.now(UTC))
     narrator = RecordingNarrator(sounds, clock, decode, sample_rate=sample_rate)
@@ -77,7 +77,7 @@ async def guide(
     finally:
         await repository.close()
     if narrator.failures:
-        raise RuntimeError(f"{len(narrator.failures)} sounds could not be made, such as {narrator.failures[0]!r}")
+        raise RuntimeError(f"{len(narrator.failures)} sounds could not be played, such as {narrator.failures[0]!r}")
     return session, narrator.clips
 
 
@@ -116,9 +116,8 @@ def find_ffmpeg() -> str:
 
 async def record_all(lengths: list[int], *, folder: Path) -> None:
     ffmpeg = find_ffmpeg()
-    library = audio_library(load_voice_settings(), ffmpeg)
-    # Make every line first, several at once, rather than one by one as the guide reaches it.
-    await library.prepare(spoken_lines())
+    library = AudioLibrary(load_audio_folder())
+    check_sounds(library)
 
     decoded: dict[Path, bytes] = {}  # Each sound is read once, for every length.
 

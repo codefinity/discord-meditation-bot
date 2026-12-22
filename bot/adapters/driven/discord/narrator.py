@@ -1,7 +1,8 @@
 """Speaks and rings the bell in a voice channel (driven adapter for the Narrator port).
 
-Discord lets a bot be in one voice channel per server. FFmpeg turns each audio
-file into Opus, the format Discord streams.
+Discord lets a bot be in one voice channel per server. Each line and the bell
+are recordings in the audio folder (AudioLibrary). FFmpeg turns each file into
+Opus, the format Discord streams.
 """
 
 import asyncio
@@ -25,10 +26,10 @@ class DiscordNarrator(Narrator):
         await self._connected(channel_id)
 
     async def say(self, channel_id: int, text: str) -> None:
-        await self._play(channel_id, str(await self._library.speech(text)))
+        await self._play(channel_id, str(self._library.speech(text)))
 
     async def ring_bell(self, channel_id: int) -> None:
-        await self._play(channel_id, str(await self._library.bell()))
+        await self._play(channel_id, str(self._library.bell()))
 
     async def leave(self, channel_id: int) -> None:
         for voice_client in list(self._client.voice_clients):

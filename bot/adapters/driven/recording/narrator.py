@@ -20,9 +20,9 @@ SAMPLE_WIDTH = 2  # bytes: sounds are 16-bit mono samples
 class Sounds(Protocol):
     """Where the sounds come from: the bot's AudioLibrary."""
 
-    async def speech(self, text: str) -> Path: ...
+    def speech(self, text: str) -> Path: ...
 
-    async def bell(self) -> Path: ...
+    def bell(self) -> Path: ...
 
 
 # Reads a sound's file into 16-bit mono samples, at the narrator's sample rate.
@@ -47,7 +47,7 @@ class RecordingNarrator(Narrator):
         self._sample_rate = sample_rate
         self.clips: list[Clip] = []
         self.failures: list[str] = []
-        """The sounds that could not be made. RunMeditation goes on without them; a recording should not."""
+        """The sounds that could not be found or read. RunMeditation goes on without them; a recording should not."""
 
     async def join(self, channel_id: int) -> None:
         pass
@@ -61,9 +61,9 @@ class RecordingNarrator(Narrator):
     async def leave(self, channel_id: int) -> None:
         pass
 
-    async def _place(self, sound: str, file: Callable[[], Awaitable[Path]]) -> None:
+    async def _place(self, sound: str, file: Callable[[], Path]) -> None:
         try:
-            samples = await self._decode(await file())
+            samples = await self._decode(file())
         except Exception:
             self.failures.append(sound)
             raise

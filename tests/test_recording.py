@@ -23,12 +23,12 @@ class FakeSounds:
     def __init__(self, failing: str | None = None) -> None:
         self.failing = failing
 
-    async def speech(self, text: str) -> Path:
+    def speech(self, text: str) -> Path:
         if text == self.failing:
-            raise ConnectionError("The speech service is down")
+            raise FileNotFoundError("The sound is missing")
         return Path("speech") / str(len(text.split()))
 
-    async def bell(self) -> Path:
+    def bell(self) -> Path:
         return Path("bell")
 
 
@@ -75,8 +75,8 @@ def test_each_section_starts_when_it_does_in_discord(tmp_path, minutes):
         first += len(section.steps)
 
 
-def test_a_sound_that_cannot_be_made_stops_the_recording(tmp_path):
-    with pytest.raises(RuntimeError, match="sounds could not be made"):
+def test_a_missing_sound_stops_the_recording(tmp_path):
+    with pytest.raises(RuntimeError, match="sounds could not be played"):
         record_clips(20, tmp_path, FakeSounds(failing="Breathe in."))
 
 

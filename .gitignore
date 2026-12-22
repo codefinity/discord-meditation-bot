@@ -24,11 +24,13 @@ creds.md
 *.db-wal
 *.db-shm
 
-# The guide's audio files, which the bot makes when it starts
-audio/
+# Half-made sounds that make_audio.py leaves only if it is stopped mid-way
+# (the finished sounds in audio/ come with the code)
+*.part
+*.part.*
 
 # The meditation recorded to MP3 files by record.py
-recordings/
+/recordings/
 
 # Editor and OS files
 .DS_Store

@@ -1,4 +1,4 @@
-"""The guide's audio files: each line made once in the guide's voice, and the bell."""
+"""The guide's sounds: a recorded file for each line and the bell, and make_audio.py, which makes them."""
 
 import asyncio
 import math
@@ -9,8 +9,62 @@ from pathlib import Path
 import pytest
 
 from bot.adapters.driven.audio.bell import write_bell
-from bot.adapters.driven.audio.library import AudioLibrary, SoftenedSpeech
+from bot.adapters.driven.audio.library import BELL, AudioLibrary, file_name
+from bot.adapters.driven.audio.making import SoftenedSpeech, SynthesisedBell, make_sounds
 from bot.adapters.driven.recording.mixdown import decode
+from bot.core.domain.script import spoken_lines
+from main import DEFAULT_AUDIO_FOLDER
+
+# AudioLibrary: where the bot finds each sound.
+
+
+def test_a_line_s_file_is_named_after_its_words():
+    assert file_name("Breathe in.") == "breathe-in.mp3"
+    assert file_name("Make sure you're comfortable and relaxed.") == "make-sure-youre-comfortable-and-relaxed.mp3"
+    assert file_name("Heavier or shallower.") == "heavier-or-shallower.mp3"
+
+
+def test_every_line_of_the_script_has_a_file_of_its_own():
+    names = [file_name(line) for line in spoken_lines()]
+
+    assert len(set(names)) == len(names)
+    assert BELL not in names
+
+
+def test_the_audio_folder_that_comes_with_the_code_has_every_sound():
+    # Fails when a word of the script changes: run `uv run make_audio.py`.
+    assert AudioLibrary(DEFAULT_AUDIO_FOLDER).missing(spoken_lines()) == []
+
+
+def test_a_sound_is_found_by_its_words(tmp_path):
+    (tmp_path / "breathe-in.mp3").write_bytes(b"in")
+    (tmp_path / BELL).write_bytes(b"bell")
+    library = AudioLibrary(tmp_path)
+
+    assert library.speech("Breathe in.").read_bytes() == b"in"
+    assert library.bell().read_bytes() == b"bell"
+
+
+def test_a_missing_sound_is_an_error_naming_its_file(tmp_path):
+    library = AudioLibrary(tmp_path)
+
+    with pytest.raises(FileNotFoundError, match="breathe-out.mp3"):
+        library.speech("Breathe out.")
+    with pytest.raises(FileNotFoundError, match=BELL):
+        library.bell()
+
+
+def test_lists_the_missing_and_the_unused_sounds(tmp_path):
+    (tmp_path / "breathe-in.mp3").write_bytes(b"in")
+    (tmp_path / "breathe-in-slowly.mp3").write_bytes(b"old words")
+    library = AudioLibrary(tmp_path)
+
+    lines = ["Breathe in.", "Breathe out.", "Breathe in."]
+    assert [p.name for p in library.missing(lines)] == [BELL, "breathe-out.mp3"]
+    assert [p.name for p in library.unused(lines)] == ["breathe-in-slowly.mp3"]
+
+
+# make_sounds: making the files, for make_audio.py.
 
 
 class FakeSynthesizer:
@@ -18,10 +72,6 @@ class FakeSynthesizer:
         self.voice = voice
         self.said: list[str] = []
         self.failing: set[str] = set()
-
-    @property
-    def cache_key(self) -> str:
-        return self.voice
 
     async def synthesize(self, text: str, path: Path) -> None:
         self.said.append(text)
@@ -31,60 +81,59 @@ class FakeSynthesizer:
         path.write_bytes(f"{self.voice}: {text}".encode())
 
 
-def test_each_line_is_made_once_and_kept(tmp_path):
-    synthesizer = FakeSynthesizer()
-    library = AudioLibrary(tmp_path / "audio", synthesizer)
-
-    async def scenario():
-        first = await library.speech("Breathe in.")
-        again = await library.speech("Breathe in.")
-        other = await library.speech("Breathe out.")
-        return first, again, other
-
-    first, again, other = asyncio.run(scenario())
-
-    assert first == again != other
-    assert first.read_bytes() == b"calm: Breathe in."
-    assert synthesizer.said == ["Breathe in.", "Breathe out."]
-    # A restart finds the files already made.
-    restarted = FakeSynthesizer()
-    asyncio.run(AudioLibrary(tmp_path / "audio", restarted).speech("Breathe in."))
-    assert restarted.said == []
+async def fake_bell(path: Path) -> None:
+    path.write_bytes(b"bell")
 
 
-def test_a_new_voice_makes_new_files(tmp_path):
-    calm, warm = FakeSynthesizer("calm"), FakeSynthesizer("warm")
-
-    calm_file = asyncio.run(AudioLibrary(tmp_path, calm).speech("Breathe in."))
-    warm_file = asyncio.run(AudioLibrary(tmp_path, warm).speech("Breathe in."))
-
-    assert calm_file != warm_file
-    assert warm.said == ["Breathe in."]
+def make(folder: Path, lines: list[str], speech: FakeSynthesizer, *, remake: bool = False) -> list[str]:
+    return asyncio.run(make_sounds(AudioLibrary(folder), lines, speech=speech, bell=fake_bell, remake=remake))
 
 
-def test_a_line_that_could_not_be_made_leaves_no_file_and_is_tried_again(tmp_path):
-    synthesizer = FakeSynthesizer()
-    synthesizer.failing.add("Breathe in.")
-    library = AudioLibrary(tmp_path, synthesizer)
+def test_makes_the_bell_and_each_line_once(tmp_path):
+    speech = FakeSynthesizer()
 
-    asyncio.run(library.prepare(["Breathe in.", "Breathe out."]))
+    failures = make(tmp_path / "audio", ["Breathe in.", "Breathe out.", "Breathe in."], speech)
 
-    assert sorted(p.suffix for p in tmp_path.iterdir()) == [".mp3", ".wav"]  # Breathe out, and the bell
-    synthesizer.failing.clear()
-    asyncio.run(library.speech("Breathe in."))
-    assert synthesizer.said.count("Breathe in.") == 2
+    assert failures == []
+    assert speech.said == ["Breathe in.", "Breathe out."]
+    assert sorted(p.name for p in (tmp_path / "audio").iterdir()) == [BELL, "breathe-in.mp3", "breathe-out.mp3"]
+    assert (tmp_path / "audio" / "breathe-in.mp3").read_bytes() == b"calm: Breathe in."
 
 
-def test_the_same_line_asked_for_twice_at_once_is_made_once(tmp_path):
-    synthesizer = FakeSynthesizer()
-    library = AudioLibrary(tmp_path, synthesizer)
+def test_keeps_the_files_already_there_such_as_your_own_recordings(tmp_path):
+    (tmp_path / "breathe-in.mp3").write_bytes(b"my own voice")
+    speech = FakeSynthesizer()
 
-    async def scenario():
-        await asyncio.gather(library.speech("Breathe in."), library.speech("Breathe in."))
+    make(tmp_path, ["Breathe in.", "Breathe out."], speech)
 
-    asyncio.run(scenario())
+    assert speech.said == ["Breathe out."]
+    assert (tmp_path / "breathe-in.mp3").read_bytes() == b"my own voice"
 
-    assert synthesizer.said == ["Breathe in."]
+
+def test_remaking_replaces_every_file(tmp_path):
+    (tmp_path / "breathe-in.mp3").write_bytes(b"old")
+    speech = FakeSynthesizer("warm")
+
+    make(tmp_path, ["Breathe in."], speech, remake=True)
+
+    assert (tmp_path / "breathe-in.mp3").read_bytes() == b"warm: Breathe in."
+    assert (tmp_path / BELL).read_bytes() == b"bell"
+
+
+def test_a_line_that_could_not_be_made_leaves_no_file_and_is_made_next_time(tmp_path):
+    speech = FakeSynthesizer()
+    speech.failing.add("Breathe in.")
+
+    failures = make(tmp_path, ["Breathe in.", "Breathe out."], speech)
+
+    assert failures == ["'Breathe in.'"]
+    assert sorted(p.name for p in tmp_path.iterdir()) == [BELL, "breathe-out.mp3"]
+    speech.failing.clear()
+    make(tmp_path, ["Breathe in.", "Breathe out."], speech)
+    assert speech.said == ["Breathe in.", "Breathe out.", "Breathe in."]
+
+
+# The bell, and the voice softened with FFmpeg.
 
 
 def test_the_bell_is_a_wav_file_that_fades_out(tmp_path):
@@ -103,21 +152,19 @@ def test_the_bell_is_a_wav_file_that_fades_out(tmp_path):
     assert max(abs(s) for s in samples[-1600:]) < loudest / 4  # it has faded
 
 
-# SoftenedSpeech: every line run through FFmpeg filters as it is made.
+def test_the_bell_is_saved_as_an_mp3_file(tmp_path):
+    ffmpeg = pytest.importorskip("imageio_ffmpeg").get_ffmpeg_exe()
+    path = tmp_path / BELL
 
+    asyncio.run(SynthesisedBell(ffmpeg=ffmpeg).write(path))
 
-def test_changing_the_softening_makes_new_files(tmp_path):
-    plain = FakeSynthesizer("calm")
-    soft = SoftenedSpeech(FakeSynthesizer("calm"), ffmpeg="ffmpeg")
-    softer = SoftenedSpeech(FakeSynthesizer("calm"), ffmpeg="ffmpeg", filters="volume=-6dB")
-
-    assert len({plain.cache_key, soft.cache_key, softer.cache_key}) == 3
+    seconds = len(decode(ffmpeg, path, sample_rate=RATE)) / 2 / RATE
+    assert 8.9 < seconds < 9.2
+    assert [p.name for p in tmp_path.iterdir()] == [BELL]  # no WAV left
 
 
 class ToneSynthesizer:
     """Says every line as one second of a bright 8 kHz tone, as a WAV file."""
-
-    cache_key = "tone"
 
     async def synthesize(self, text: str, path: Path) -> None:
         with wave.open(str(path), "wb") as file:
@@ -141,20 +188,20 @@ def rms(samples: bytes) -> float:
 
 def test_a_softened_line_is_quieter_in_the_high_frequencies(tmp_path):
     ffmpeg = pytest.importorskip("imageio_ffmpeg").get_ffmpeg_exe()
-    library = AudioLibrary(tmp_path, SoftenedSpeech(ToneSynthesizer(), ffmpeg=ffmpeg))
+    path = tmp_path / "breathe-in.mp3"
 
-    path = asyncio.run(library.speech("Breathe in."))
+    asyncio.run(SoftenedSpeech(ToneSynthesizer(), ffmpeg=ffmpeg).synthesize("Breathe in.", path))
 
     softened = decode(ffmpeg, path, sample_rate=RATE)
     assert rms(softened) < 0.5 * rms(array("h", tone(8000, seconds=1.0, peak=0.5)).tobytes())
-    assert [p.name for p in tmp_path.iterdir()] == [path.name]  # no plain or partial file left
+    assert [p.name for p in tmp_path.iterdir()] == [path.name]  # no plain file left
 
 
-def test_a_line_ffmpeg_cannot_read_fails_and_leaves_no_file(tmp_path):
+def test_a_line_ffmpeg_cannot_read_is_not_made(tmp_path):
     ffmpeg = pytest.importorskip("imageio_ffmpeg").get_ffmpeg_exe()
-    library = AudioLibrary(tmp_path, SoftenedSpeech(FakeSynthesizer(), ffmpeg=ffmpeg))  # writes text, not audio
+    speech = SoftenedSpeech(FakeSynthesizer(), ffmpeg=ffmpeg)  # writes text, not audio
 
-    with pytest.raises(RuntimeError, match="could not soften"):
-        asyncio.run(library.speech("Breathe in."))
+    failures = asyncio.run(make_sounds(AudioLibrary(tmp_path), ["Breathe in."], speech=speech, bell=fake_bell))
 
-    assert list(tmp_path.iterdir()) == []
+    assert failures == ["'Breathe in.'"]
+    assert [p.name for p in tmp_path.iterdir()] == [BELL]

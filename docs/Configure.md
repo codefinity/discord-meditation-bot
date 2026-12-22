@@ -61,19 +61,15 @@ The bot reads its settings from a file named `.env` in the folder it is started 
 | Setting | Required | What it is |
 |---|---|---|
 | `DISCORD_TOKEN` | Yes | The token from step 1. |
-| `VOICE` | No | The guide's voice. The default is `en-US-MichelleNeural`, a gentle female voice. To hear the others, see [Choose another voice](#choose-another-voice). |
-| `VOICE_RATE` | No | How fast the guide speaks, compared with the voice's normal speed, with a sign. The default is `+0%`, the voice's normal speed. Use a negative value, such as `-10%`, for a slower guide. |
-| `VOICE_PITCH` | No | How high the guide speaks, in hertz, with a sign. The default is `-5Hz`, a little lower, for a calmer voice. |
 | `FFMPEG_PATH` | No | The `ffmpeg` program, if it is not on the PATH, such as `C:\ffmpeg\bin\ffmpeg.exe`. |
 | `DATABASE_PATH` | No | Where the bot keeps its SQLite database file. The default is `bot.db` in the folder the bot is started from. The bot creates the file, but the folder must already exist. |
-| `AUDIO_FOLDER` | No | Where the bot keeps the guide's audio files. The default is the `audio` folder in the folder the bot is started from. The bot creates it. |
+| `AUDIO_FOLDER` | No | Where the guide's recordings are. The default is the `audio` folder that comes with the code, which has them all. Set it only to use recordings kept somewhere else. |
 
 For example:
 
 ```sh
 DISCORD_TOKEN=your-bot-token
 DATABASE_PATH=/opt/meditation/bot.db
-AUDIO_FOLDER=/opt/meditation/audio
 ```
 
 - Keep `.env` private, because it holds the token. On Linux, run `chmod 600 .env`.
@@ -82,25 +78,36 @@ AUDIO_FOLDER=/opt/meditation/audio
 
 ### The guide's voice
 
-The bot makes the guide's voice with Microsoft Edge's online text to speech. When it starts, it sends each line of the script to that service, once, softens it with FFmpeg for a gentler, meditative sound, and keeps the audio in `AUDIO_FOLDER`. After that, it uses the saved files, so meditations work even if the service is down. Changing `VOICE`, `VOICE_RATE` or `VOICE_PITCH` makes the bot fetch every line again in the new voice, the next time it starts.
+The bot doesn't use text to speech. It plays recordings that come with the code, in the `audio` folder: one MP3 file for each line of the script, and `bell.mp3` for the bell. Each line's file is named after its words, so "Breathe in." is `breathe-in.mp3` and "Make sure you're comfortable and relaxed." is `make-sure-youre-comfortable-and-relaxed.mp3`. When the bot starts, it checks that every file is there, and stops if one is missing.
 
-The first start takes about a minute longer while the lines are made. The log then says `The bell and all 43 lines are ready`.
+The recordings were made once with `make_audio.py`, in a gentle female voice (Microsoft Edge's `en-US-MichelleNeural`, a little lower than normal), softened for a meditative sound. The bell is synthesised, like a singing bowl.
 
-### Choose another voice
+#### Record your own voice
 
-List the voices:
+To use your own voice, or another person's, record each line and save it over the file with the same name, as an MP3. Keep the names exactly as they are. The bot plays whatever is in the file, so:
+
+- say the line's words, and nothing else;
+- keep the breathing cues (`breathe-in.mp3`, `breathe-out.mp3`, `breathing-in.mp3`, `breathing-out.mp3`, `count-one.mp3`, `count-two.mp3`, `count-three.mp3`) under 2 seconds each, including any silence at the end. The breathing pace allows only 2 seconds for "Breathe out." and for each count, and a longer file slows the breathing down;
+- record every line at about the same loudness, as the bell.
+
+You can replace `bell.mp3` with a recording of a real bell or singing bowl too.
+
+#### Change the words of the script
+
+The words are in `bot/core/domain/script.py`. A line whose words change gets a new file name, so the bot stops at start-up and names the missing file. Record the new line yourself, as above, or make it in the guide's voice:
+
+```sh
+uv run make_audio.py
+```
+
+This makes only the files that are missing, so it never replaces your own recordings. It lists the files that no line uses any more, which you can delete. It needs the internet, FFmpeg and the dev dependencies (`uv sync`), so run it on your computer, not on the server, and copy the new files with the code.
+
+To make every file again in another voice, list the voices, and remake them all (this replaces your own recordings too):
 
 ```sh
 uv run edge-tts --list-voices
+uv run make_audio.py --remake --voice en-GB-SoniaNeural --rate=+0% --pitch=-5Hz
 ```
-
-Hear a line in one of them, with the rate and pitch you are thinking of:
-
-```sh
-uv run edge-tts --voice en-GB-SoniaNeural --rate=+0% --pitch=-5Hz --text "Make sure you're comfortable and relaxed." --write-media sample.mp3
-```
-
-Then open `sample.mp3`, and put the voice you like in `VOICE`.
 
 ## 5. Check the settings
 
@@ -109,8 +116,7 @@ When the bot starts, it checks the settings and stops if one is wrong:
 | Message | What to do |
 |---|---|
 | `DISCORD_TOKEN is not set. Add the bot's token to the .env file.` | Add the token. Check that the file is named `.env` and is in the folder you start the bot from. |
-| `VOICE_RATE must be a percentage with a sign, such as -15% or +5%.` | Write the rate with its sign and a % sign, and no spaces. |
-| `VOICE_PITCH must be in Hz with a sign, such as -2Hz or +3Hz.` | Write the pitch with its sign and `Hz`, and no spaces. |
+| `n of the guide's sounds are missing from <folder>, such as <file>.mp3.` | If `AUDIO_FOLDER` is set, check that it points to the recordings, or remove it to use the `audio` folder that comes with the code. If you changed the script, record the new lines (see [Change the words of the script](#change-the-words-of-the-script)). |
 | `FFmpeg was not found ('ffmpeg').` | Install FFmpeg (see [Install](Install.md#2-install-ffmpeg)), or set `FFMPEG_PATH` to the `ffmpeg` program. |
 | `Improper token has been passed.` | The token is wrong, or it was reset. Copy a new one from the **Bot** page. |
 
@@ -122,4 +128,4 @@ These are set in code, not in `.env`:
 
 - The lengths on offer (20, 30, 45 and 60 minutes), the 30-second preparation after Start, and the 10 minutes the moderator has to press Start: `DURATION_CHOICES`, `PREPARATION_TIME` and `START_TIME_LIMIT` in `bot/core/domain/meditation.py`.
 - The script, the pauses after each line, the pace of the breathing cues (`INHALE`, `EXHALE`, `REST`), and when each section starts: `bot/core/domain/script.py`.
-- The bell's sound: `bot/adapters/driven/audio/bell.py`.
+- The guide's voice and the bell: the recordings in the `audio` folder (see [The guide's voice](#the-guides-voice)). `make_audio.py` makes them, softening the voice with the filters in `bot/adapters/driven/audio/making.py`, and the bell with `bot/adapters/driven/audio/bell.py`.

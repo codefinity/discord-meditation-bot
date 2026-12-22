@@ -7,9 +7,9 @@ from pathlib import Path
 
 from bot.adapters.driven.recording.narrator import SAMPLE_WIDTH, Clip
 
-SAMPLE_RATE = 24_000  # Hz: the rate edge-tts's voices and the bell are made at
+SAMPLE_RATE = 24_000  # Hz: the rate the guide's recorded lines and the bell are made at
 SILENCE_PIECE = SAMPLE_RATE * 10  # samples of silence handed to FFmpeg at once
-BITRATE = "48k"  # as edge-tts's own files: plenty for one voice
+BITRATE = "48k"  # plenty for one voice
 
 
 def track(clips: Iterable[Clip], *, start: datetime, length: timedelta, sample_rate: int) -> Iterator[bytes]:

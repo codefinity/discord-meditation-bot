@@ -8,7 +8,7 @@ You need:
 
 - The bot set up in Discord, with its token. See [Configure](Configure.md), steps 1 to 3.
 - An Ubuntu 20.04.6 LTS server that you can reach over SSH with a user that can run `sudo`.
-- Outgoing internet access on the server. The bot connects out to Discord and to Microsoft's speech service, so you don't need to open any incoming ports.
+- Outgoing internet access on the server. The bot connects out to Discord, so you don't need to open any incoming ports.
 
 Ubuntu 20.04 comes with Python 3.8, but the bot needs Python 3.14. You will install Python 3.14 with uv, only for the bot's user. Don't install Python with `apt`, and don't change the system's Python.
 
@@ -37,7 +37,7 @@ uv --version
 sudo adduser --system --group --home /opt/meditation meditation
 ```
 
-The bot runs as the `meditation` user, which can't log in. The user's home folder, `/opt/meditation`, will hold the code, Python, the database and the audio files.
+The bot runs as the `meditation` user, which can't log in. The user's home folder, `/opt/meditation`, will hold the code (with the guide's recordings), Python and the database.
 
 ## 3. Get the code
 
@@ -56,10 +56,10 @@ git clone <repository-url> app
 
 Otherwise, copy it from your computer:
 
-1. On your computer, in the project folder, pack the code into an archive. Leave out your `.venv`, `.env`, database, audio files and recordings:
+1. On your computer, in the project folder, pack the code into an archive, with the `audio` folder, which holds the guide's voice. Leave out your `.venv`, `.env`, database and recordings:
 
    ```sh
-   tar --exclude=.git --exclude=.venv --exclude=.env --exclude="*.db" --exclude=audio --exclude=recordings --exclude=__pycache__ --exclude=.pytest_cache -czf ../meditation.tar.gz .
+   tar --exclude=.git --exclude=.venv --exclude=.env --exclude="*.db" --exclude=recordings --exclude=__pycache__ --exclude=.pytest_cache -czf ../meditation.tar.gz .
    scp ../meditation.tar.gz <you>@<server>:/tmp/
    ```
 
@@ -93,12 +93,13 @@ nano .env
 
 Fill in `DISCORD_TOKEN`, as described in [Configure](Configure.md#4-fill-in-the-env-file).
 
-Also set these, to keep the database and the audio files outside the `app` folder, so they are safe when you replace the code:
+Also set this, to keep the database outside the `app` folder, so it is safe when you replace the code:
 
 ```sh
 DATABASE_PATH=/opt/meditation/bot.db
-AUDIO_FOLDER=/opt/meditation/audio
 ```
+
+Don't set `AUDIO_FOLDER`: the guide's recordings come with the code, in `app/audio`, and the bot finds them there.
 
 ## 6. Try the bot
 
@@ -106,7 +107,7 @@ AUDIO_FOLDER=/opt/meditation/audio
 .venv/bin/python main.py
 ```
 
-Wait until the bot logs `Connected to Discord as <name>, in <number> servers` and `The bell and all 43 lines are ready`. Then join a voice channel in Discord and use `/meditate`. The bot should post a timer in the channel's text chat and join the channel. Click **Start** on the timer: the bot starts speaking 30 seconds later. Click **Stop** to end it.
+Wait until the bot logs `Connected to Discord as <name>, in <number> servers`. Then join a voice channel in Discord and use `/meditate`. The bot should post a timer in the channel's text chat and join the channel. Click **Start** on the timer: the bot starts speaking 30 seconds later. Click **Stop** to end it.
 
 Press **Ctrl+C** to stop the bot, then type `exit` to leave the bot user's shell.
 
@@ -201,7 +202,7 @@ sudo apt install -y sqlite3
 sudo -u meditation sqlite3 /opt/meditation/bot.db ".backup '/opt/meditation/bot-backup.db'"
 ```
 
-Copy `bot-backup.db` somewhere off the server. The audio files don't need a backup: the bot makes them again if they are missing.
+Copy `bot-backup.db` somewhere off the server. The guide's recordings don't need a backup: they come with the code.
 
 ## Troubleshooting
 
@@ -211,7 +212,7 @@ Copy `bot-backup.db` somewhere off the server. The audio files don't need a back
 | `systemctl status` shows `status=200/CHDIR` | The service can't enter its `WorkingDirectory`, so the bot never starts. The code must be in `/opt/meditation/app`, as in step 3: the service file's `ProtectHome=yes` hides `/home` from the service, so code under `/home` can't run. Move the code there, repeat step 4 as the bot's user, and use the service file from step 7 unchanged. |
 | `systemctl status` shows `status=203/EXEC` | The service can't run `.venv/bin/python`. Usually `uv python install` and `uv sync` were run as another user, so `.venv` points to a Python that the bot's user can't reach. Delete `.venv` and repeat step 4 in the bot user's shell. |
 | `/meditate` doesn't appear in Discord | The bot was invited without the `applications.commands` scope. Open the invite link from [Configure](Configure.md#2-invite-the-bot-to-your-server) again. The log shows `Registered the slash commands: /meditate` when the bot starts. |
-| The log says `n of 44 sounds could not be prepared` | The server can't reach Microsoft's speech service. The bot tries each missing line again when it has to say it. Check the server's outgoing internet access. |
+| The log says `n of the guide's sounds are missing` | The `audio` folder is missing or incomplete. Copy it with the code (step 3); if you copied an archive, check that it wasn't left out. If `.env` sets `AUDIO_FOLDER`, remove it. |
 | The timer runs, but the guide is silent | The log shows `Could not guide the meditation` or `Could not join the voice channel` and the reason. Check that the bot has Connect and Speak in the channel, and that FFmpeg is installed (`ffmpeg -version`). |
 | Members can join during a meditation | The log shows `Could not lock channel`. See [Check the meditation channels](Configure.md#check-the-meditation-channels). Members with Administrator can always join. |
 | Nobody hears the guide | The bot isn't allowed to speak in the channel, usually because the channel denies Speak to @everyone. In the channel's **Permissions**, add the bot's role and allow **Speak**. Newer versions of the bot refuse `/meditate` in such a channel. If the bot can speak, check that you haven't muted it or turned its volume down (right-click the bot in the voice channel). If still nobody hears it, check that the installed davey is older than 0.2 (`uv pip show davey`); run `uv sync` to install the pinned version and restart the bot. |

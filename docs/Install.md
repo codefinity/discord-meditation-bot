@@ -76,9 +76,9 @@ This command:
 
 - downloads Python 3.14 if your computer doesn't have it;
 - creates a `.venv` folder in the project;
-- installs discord.py, SQLAlchemy, aiosqlite, edge-tts, python-dotenv and pytest into that folder.
+- installs discord.py, SQLAlchemy, aiosqlite and python-dotenv into that folder, and the dev tools: pytest, and edge-tts and imageio-ffmpeg for `make_audio.py` and `record.py`.
 
-To install only what the bot needs to run, without pytest, use `uv sync --no-dev`.
+To install only what the bot needs to run, without the dev tools, use `uv sync --no-dev`.
 
 ## 5. Create the .env file
 
@@ -97,13 +97,13 @@ Then fill in the values, as described in [Configure](Configure.md#4-fill-in-the-
 uv run main.py
 ```
 
-The bot logs its progress in the terminal. When it is ready, it logs `Connected to Discord as <name>, in <number> servers`. On the first run, it also makes the guide's voice for each line of the script, which takes about a minute, and then logs `The bell and all 43 lines are ready`.
+The bot logs its progress in the terminal. When it is ready, it logs `Connected to Discord as <name>, in <number> servers`.
 
 To check that it works, join a voice channel in Discord and type `/meditate`, choosing 20 minutes. The bot should post a timer in the voice channel's text chat and join the channel. Click **Start** on the timer: the bot starts speaking 30 seconds later. Click **Stop** to end it.
 
 Discord may take a minute to show `/meditate` the first time. If it doesn't appear, restart your Discord app.
 
-The bot creates its database, `bot.db`, and the `audio` folder in the project folder, unless `DATABASE_PATH` and `AUDIO_FOLDER` say otherwise.
+The bot creates its database, `bot.db`, in the project folder, unless `DATABASE_PATH` says otherwise. The guide's voice and the bell are recordings that come with the code, in the `audio` folder: the bot doesn't use text to speech, and needs no internet besides Discord.
 
 To stop the bot, press **Ctrl+C**. It ends any meditation it is guiding and unlocks the channel first.
 
@@ -125,7 +125,7 @@ The bot runs with the Python in `.venv`, in the project folder, so it reads the 
 uv run pytest
 ```
 
-The tests don't connect to Discord or the speech service, don't need FFmpeg or a `.env` file, and don't wait: a fake clock runs each meditation in an instant.
+The tests don't connect to Discord or to a speech service, don't need FFmpeg or a `.env` file, and don't wait: a fake clock runs each meditation in an instant.
 
 ## Record the meditation to audio files
 
@@ -138,7 +138,7 @@ uv run record.py 20       # only the 20-minute meditation
 
 The files are saved in the `recordings` folder, as `meditation-20-minutes.mp3` and so on. The recorder runs the bot's own meditation, so each line and bell is where the bot would say or ring it in Discord, and the file lasts exactly as long as the meditation. It doesn't include the 30-second preparation, during which the bot says nothing.
 
-The recordings use the voice settings and the `audio` folder from `.env`, so they sound like the bot. Lines not made yet are fetched from the speech service first, which needs the internet. Recording all four lengths takes about a minute.
+The recordings use the bot's own sounds, from the `audio` folder, so they sound like the bot. Recording all four lengths takes about a minute.
 
 The recorder needs FFmpeg with MP3 support. It uses `FFMPEG_PATH`, or `ffmpeg` on the PATH, or else the FFmpeg that `uv sync` installs with the dev dependencies (the `imageio-ffmpeg` package). That one is enough for recording, but it is inside `.venv`, so the bot doesn't use it.
 

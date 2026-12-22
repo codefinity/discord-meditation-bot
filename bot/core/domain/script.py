@@ -43,8 +43,8 @@ NONE = timedelta(0)
 # bottom of the breath, where the count goes. That is 7 seconds a breath, about
 # 8.5 breaths a minute, with the out-breath and the rest together longer than
 # the in-breath, as in natural breathing. Each cue takes about 1.9 seconds to
-# play (the speech service ends every line with about a second of silence), so
-# none can be shorter than that.
+# play (each recorded line ends with about a second of silence), so none can
+# be shorter than that.
 INHALE = timedelta(seconds=3)
 EXHALE = timedelta(seconds=2)
 REST = timedelta(seconds=2)

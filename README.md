@@ -30,14 +30,12 @@ The meditation also ends by itself if everyone leaves the channel.
 - Only the member who started the meditation can stop it. If they leave, it goes on until the time is up or everyone else leaves.
 - Anyone can use `/meditate`. To limit who can, open **Server Settings > Integrations**, choose the bot, and set who can use the command.
 - If Discord refuses to lock the channel, usually because of a missing permission, the meditation goes on with the channel open. See [Configure](docs/Configure.md#check-the-meditation-channels).
-- The guide's voice comes from Microsoft Edge's online text to speech. The bot fetches each line once and keeps it, so this only needs the internet the first time, and again if you change the voice.
+- The guide's voice is a set of recordings that come with the bot, one per line of the script, in the `audio` folder. To change a word of the script, the line must be recorded again: see [Configure](docs/Configure.md#the-guides-voice).
 - If the bot restarts during a meditation, the meditation ends, and the channel is unlocked. Its timer keeps showing the moment the bot stopped.
 
 ## What the bot stores
 
 The bot keeps a small SQLite database with one row for each meditation: the server and channel, the member who started it, its length, when it started and ended, and how it ended (completed, stopped and by whom, everyone left, or interrupted). While a channel is locked, it also stores the channel permissions it changed, so it can put them back; it deletes them once the channel is unlocked. It doesn't store messages or who took part.
-
-It also keeps the guide's audio files, one per line of the script, in the `audio` folder.
 
 ## Getting started
 
@@ -54,6 +52,7 @@ uv sync          # install Python 3.14 if needed, and the dependencies
 uv run pytest    # run the tests (they don't connect to Discord, and don't wait)
 uv run main.py   # run the bot (needs a .env file and FFmpeg)
 uv run record.py # record the meditation to MP3 files, one for each length
+uv run make_audio.py  # make the guide's sounds that are missing from the audio folder
 ```
 
 [Install](docs/Install.md#record-the-meditation-to-audio-files) explains the recordings.

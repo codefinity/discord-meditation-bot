@@ -59,14 +59,14 @@ The core uses a light form of CQRS: use cases that change something (commands) a
 ## Driven Adapters
 
 - Discord (`adapters/driven/discord/`): `voice_platform.py` implements `VoicePlatform` and `narrator.py` implements `Narrator`, with discord.py. They are kept apart from the event handlers in `adapters/driving/discord/`, even though both use discord.py.
-- Audio (`adapters/driven/audio/`): `library.py` makes each line of the script in the guide's voice with edge-tts, once, and keeps the files in a folder (`AUDIO_FOLDER`); `bell.py` makes the bell from sine waves. The narrator plays them through FFmpeg.
+- Audio (`adapters/driven/audio/`): `library.py` finds the guide's recordings, which come with the code in the `audio` folder (or `AUDIO_FOLDER`): one MP3 file per line of the script, named after its words, and `bell.mp3`. The narrator plays them through FFmpeg. The bot uses no text to speech. `making.py` makes the recordings for `make_audio.py`, with edge-tts and the bell from `bell.py` (sine waves); edge-tts is a dev dependency, so nothing the bot runs imports `making.py`.
 - SQLAlchemy (`adapters/driven/sqlalchemy/`): the write side, `MeditationRepository`.
 - SQLite (`adapters/driven/sqlite/`): the read side, `MeditationReadStore`, and the schema, `dbscript.sql`. Either side can be replaced with a Postgres adapter without any change to the core.
 - System (`adapters/driven/system/`): `Clock`, with the real time and `asyncio.sleep`.
 
 ## Composition Root
 
-`main.py` reads `.env`, builds the adapters, passes them to the use cases and starts the bot. It is the only file that knows that SQLite, SQLAlchemy, edge-tts and FFmpeg are in use. The use cases need a `VoicePlatform` and a `Narrator`, which need the client, so `main.py` creates the client first and then sets `client.use_cases`.
+`main.py` reads `.env`, builds the adapters, passes them to the use cases and starts the bot. It is the only file that knows that SQLite, SQLAlchemy and FFmpeg are in use. It checks that every recording is in the audio folder before the bot starts. The use cases need a `VoicePlatform` and a `Narrator`, which need the client, so `main.py` creates the client first and then sets `client.use_cases`.
 
 `record.py` is a second composition root, for recording the meditation to MP3 files without Discord. It runs the same `RunMeditation` with other driven adapters (`adapters/driven/recording/`): a `VirtualClock` that jumps instead of waiting, an `OfflineVoicePlatform` with one open channel that exists only in memory, and a `RecordingNarrator` that notes when each sound starts and moves the clock on by its length. The session goes through the real SQLAlchemy repository, on a temporary database. Then `mixdown.py` lays the sounds on a silent track and FFmpeg encodes it. So a recording follows exactly the timing the bot uses in Discord, without a second copy of the rules.
 
@@ -106,13 +106,15 @@ bot/
         ui/         # meditation.py (/meditate, timer, Stop), messages.py
     driven/
       discord/      # VoicePlatform and Narrator implementations
-      audio/        # the guide's voice (edge-tts) and the bell
+      audio/        # the guide's recordings (library.py), and making them (making.py, bell.py)
       sqlalchemy/   # write side: MeditationRepository
       sqlite/       # read side: MeditationReadStore; dbscript.sql
       system/       # Clock
       recording/    # VirtualClock, OfflineVoicePlatform, RecordingNarrator, mixdown (for record.py)
 main.py             # composition root: the bot
 record.py           # composition root: the meditation recorded to MP3 files
+make_audio.py       # makes the guide's recordings in the audio folder (a tool; not part of the bot)
+audio/              # the guide's recordings, one per line, and the bell
 ```
 
 ## Database
