@@ -1,0 +1,34 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# Test cache
+.pytest_cache/
+
+# Bot token and settings (see .env.example)
+.env
+.env.*
+!.env.example
+creds.md
+
+# SQLite database, its backups and the files SQLite writes beside it
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# The guide's audio files, which the bot makes when it starts
+audio/
+
+# The meditation recorded to MP3 files by record.py
+recordings/
+
+# Editor and OS files
+.DS_Store

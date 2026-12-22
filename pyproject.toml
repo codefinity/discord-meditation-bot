@@ -1,0 +1,29 @@
+[project]
+name = "discord-meditation-bot"
+version = "0.1.0"
+description = "A Discord bot that guides a breathing meditation in a voice channel"
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "aiosqlite>=0.22.1",
+    # Discord's voice encryption (DAVE), used by discord.py[voice]. Kept below 0.2:
+    # davey 0.2 changed how a session gets its keys, and discord.py 2.7.1 does not
+    # call the new prepare_transition/execute_transition, so with davey 0.2 the
+    # bot's audio goes out unencrypted and Discord apps drop it without an error.
+    # Lift the pin once a discord.py release supports davey 0.2.
+    "davey>=0.1.7,<0.2",
+    "discord-py[voice]>=2.7.1",
+    "edge-tts>=7.4.2",
+    "python-dotenv>=1.2.4",
+    "sqlalchemy[asyncio]>=2.1.10",
+]
+
+[dependency-groups]
+dev = [
+    "imageio-ffmpeg>=0.8.2",
+    "pytest>=9.2.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
